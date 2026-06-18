@@ -5,6 +5,17 @@ const api = axios.create({
   timeout: 10000,
 })
 
+// 请求拦截器：自动附带 Token
+api.interceptors.request.use(config => {
+  const token = localStorage.getItem('auth_token')
+  if (token) {
+    config.headers.Authorization = `Token ${token}`
+  }
+  return config
+})
+
+// --------- Article / Platform APIs ---------
+
 export function getPlatforms() {
   return api.get('/platforms/').then(r => r.data.results)
 }
@@ -20,6 +31,29 @@ export function getArticles(params = {}) {
 
 export function getArticle(id) {
   return api.get(`/articles/${id}/`).then(r => r.data)
+}
+
+// --------- Auth APIs ---------
+
+export const authAPI = {
+  register(fields) {
+    return api.post('/auth/register/', fields).then(r => r.data)
+  },
+  login(username, password) {
+    return api.post('/auth/login/', { username, password }).then(r => r.data)
+  },
+  logout() {
+    return api.post('/auth/logout/').then(r => r.data)
+  },
+  me() {
+    return api.get('/auth/me/').then(r => r.data)
+  },
+}
+
+// --------- Refresh API ---------
+
+export function refreshData() {
+  return api.post('/refresh/').then(r => r.data)
 }
 
 export default api

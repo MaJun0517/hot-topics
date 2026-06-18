@@ -1,58 +1,66 @@
 <template>
   <div class="platform-tabs">
     <button
-      v-for="tab in tabs"
-      :key="tab.slug"
-      :class="['tab', { active: activeSlug === tab.slug }]"
-      :style="tabStyle(tab)"
-      @click="$emit('select', tab.slug)"
+      v-for="p in platforms"
+      :key="p.slug"
+      class="tab"
+      :class="{ active: activeSlug === p.slug }"
+      :style="tabStyle(p, activeSlug === p.slug)"
+      @click="$emit('select', p.slug)"
     >
-      {{ tab.icon }} {{ tab.name }}
+      <span class="tab-icon">{{ p.icon }}</span>
+      <span class="tab-name">{{ p.name }}</span>
     </button>
   </div>
 </template>
 
 <script setup>
-const props = defineProps({
+defineProps({
   platforms: { type: Array, required: true },
   activeSlug: { type: String, default: '' },
 })
 defineEmits(['select'])
 
-const tabs = [
-  { slug: '', name: '全部', icon: '', color: '#1a1a2e' },
-  ...props.platforms,
-]
-
-function tabStyle(tab) {
-  if (props.activeSlug === tab.slug) {
-    const bg = tab.slug ? tab.color : 'var(--tab-active-bg)'
-    return { background: bg, color: '#fff', borderColor: bg }
+function tabStyle(p, isActive) {
+  if (isActive) {
+    return { background: p.color, color: '#fff', borderColor: p.color }
   }
-  return {
-    background: 'var(--tab-inactive-bg)',
-    color: 'var(--tab-inactive-text)',
-    borderColor: 'var(--tab-inactive-border)',
-  }
+  return { borderColor: p.color + '40', color: p.color }
 }
 </script>
 
 <style scoped>
 .platform-tabs {
   display: flex;
+  gap: 10px;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 20px;
+  justify-content: center;
+  margin-bottom: 24px;
 }
 .tab {
-  padding: 6px 16px;
-  border-radius: var(--radius-tab);
-  font-size: 13px;
-  font-weight: 500;
-  border: 1px solid transparent;
-  transition: all var(--transition);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border-radius: 24px;
+  border: 2px solid;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: var(--bg-card);
 }
-.tab:hover:not(.active) {
-  border-color: var(--border-color);
+.tab:hover {
+  transform: translateY(-1px);
+  opacity: 0.9;
+}
+.tab.active {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+.tab-icon {
+  font-size: 18px;
+}
+.tab-name {
+  white-space: nowrap;
 }
 </style>

@@ -3,11 +3,12 @@
     <div v-if="articles.length === 0" class="empty">
       暂无热点数据
     </div>
-    <div v-else class="card-grid">
+    <div v-else class="list">
       <ArticleCard
-        v-for="article in articles"
+        v-for="(article, idx) in articles"
         :key="article.id"
         :article="article"
+        :rank="idx + 1"
       />
     </div>
   </div>
@@ -22,15 +23,10 @@ defineProps({
 </script>
 
 <style scoped>
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
-}
-@media (max-width: 768px) {
-  .card-grid {
-    grid-template-columns: 1fr;
-  }
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .empty {
   text-align: center;

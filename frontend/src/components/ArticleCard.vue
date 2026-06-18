@@ -1,46 +1,39 @@
 <template>
   <article
     class="article-card"
-    :style="cardStyle"
+    :style="{ borderLeftColor: article.platform_color }"
     @mouseenter="hover = true"
     @mouseleave="hover = false"
   >
-    <div class="card-top-bar" :style="{ background: article.platform_color }"></div>
-    <div class="card-body">
-      <div class="card-meta">
-        <span class="platform-badge" :style="{ background: article.platform_color }">
-          {{ article.platform_icon }} {{ article.platform_name }}
-        </span>
-        <span class="heat-score" :style="{ color: article.platform_color }">
-          🔥 {{ formatHeat(article.heat_score) }}热度
-        </span>
-      </div>
+    <div class="card-rank" :style="{ color: article.platform_color }">
+      #{{ rank }}
+    </div>
+    <div class="card-content">
       <h3 class="card-title">
         <router-link :to="`/article/${article.id}`">
           {{ article.title }}
         </router-link>
       </h3>
-      <p class="card-summary">{{ article.summary }}</p>
-      <time class="card-time">{{ formatTime(article.published_at) }}</time>
+      <p class="card-summary" v-if="article.summary">{{ article.summary }}</p>
+      <div class="card-footer">
+        <span class="heat" :style="{ color: article.platform_color }">
+          🔥 {{ formatHeat(article.heat_score) }}
+        </span>
+        <time>{{ formatTime(article.published_at) }}</time>
+      </div>
     </div>
   </article>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 
-const props = defineProps({
+defineProps({
   article: { type: Object, required: true },
+  rank: { type: Number, default: 0 },
 })
 
 const hover = ref(false)
-
-const cardStyle = computed(() => ({
-  borderTopColor: props.article.platform_color,
-  boxShadow: hover.value
-    ? 'var(--shadow-card-hover)'
-    : 'var(--shadow-card)',
-}))
 
 function formatHeat(score) {
   if (score >= 10000) return (score / 10000).toFixed(0) + '万'
@@ -61,43 +54,37 @@ function formatTime(dateStr) {
 
 <style scoped>
 .article-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
   background: var(--bg-card);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-  border-top: 3px solid;
-  transition: box-shadow var(--transition), transform var(--transition);
+  border-radius: 10px;
+  border-left: 4px solid;
+  padding: 16px;
+  transition: box-shadow 0.2s, transform 0.2s;
+  box-shadow: var(--shadow-card);
 }
 .article-card:hover {
-  transform: translateY(-2px);
+  transform: translateX(4px);
+  box-shadow: var(--shadow-card-hover);
 }
-.card-top-bar {
-  height: 3px;
-  margin-top: -3px;
+.card-rank {
+  font-size: 22px;
+  font-weight: 800;
+  min-width: 32px;
+  text-align: center;
+  line-height: 1;
+  padding-top: 2px;
 }
-.card-body {
-  padding: 14px;
-}
-.card-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.platform-badge {
-  color: #fff;
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 10px;
-}
-.heat-score {
-  font-size: 12px;
-  font-weight: 600;
+.card-content {
+  flex: 1;
+  min-width: 0;
 }
 .card-title {
   font-size: 15px;
   font-weight: 700;
   line-height: 1.4;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   color: var(--text-primary);
 }
 .card-title a:hover {
@@ -113,8 +100,16 @@ function formatTime(dateStr) {
   overflow: hidden;
   margin-bottom: 8px;
 }
-.card-time {
-  font-size: 11px;
+.card-footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+}
+.heat {
+  font-weight: 600;
+}
+time {
   color: var(--text-muted);
 }
 </style>

@@ -1,3 +1,44 @@
 from django.db import models
 
-# Create your models here.
+
+class Platform(models.Model):
+    name = models.CharField(max_length=50, verbose_name='平台名称')
+    slug = models.SlugField(unique=True, verbose_name='URL标识')
+    color = models.CharField(max_length=7, default='#58a6ff', verbose_name='主题色')
+    icon = models.CharField(max_length=10, default='📰', verbose_name='图标')
+    sort_order = models.IntegerField(default=0, verbose_name='排序')
+    is_active = models.BooleanField(default=True, verbose_name='启用')
+
+    class Meta:
+        ordering = ['sort_order', 'id']
+        verbose_name = '平台'
+        verbose_name_plural = '平台'
+
+    def __str__(self):
+        return self.name
+
+
+class HotArticle(models.Model):
+    title = models.CharField(max_length=200, verbose_name='标题')
+    summary = models.TextField(verbose_name='摘要')
+    source_url = models.URLField(verbose_name='原文链接')
+    platform = models.ForeignKey(
+        Platform, on_delete=models.CASCADE,
+        related_name='articles', verbose_name='所属平台'
+    )
+    heat_score = models.IntegerField(default=0, verbose_name='热度值')
+    cover_image = models.URLField(blank=True, null=True, verbose_name='封面图')
+    published_at = models.DateTimeField(verbose_name='发布时间')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='入库时间')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        ordering = ['-heat_score', '-created_at']
+        indexes = [
+            models.Index(fields=['platform', '-heat_score']),
+        ]
+        verbose_name = '热点文章'
+        verbose_name_plural = '热点文章'
+
+    def __str__(self):
+        return self.title[:50]

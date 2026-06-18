@@ -1,0 +1,46 @@
+/* 亮色主题（默认） */
+:root {
+  --bg-primary: #f8f9fa;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f0f0f5;
+  --bg-header: #ffffff;
+  --bg-footer: #1a1a2e;
+  --text-primary: #1a1a2e;
+  --text-secondary: #666666;
+  --text-muted: #999999;
+  --border-color: #e0e0e0;
+  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.06);
+  --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --tab-active-bg: #1a1a2e;
+  --tab-active-text: #ffffff;
+  --tab-inactive-bg: #ffffff;
+  --tab-inactive-text: #666666;
+  --tab-inactive-border: #e0e0e0;
+  --header-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --radius-card: 12px;
+  --radius-tab: 20px;
+  --transition: 0.2s ease;
+}
+
+/* 暗色主题 */
+[data-theme="dark"] {
+  --bg-primary: #0f0f1a;
+  --bg-secondary: #0f0f1a;
+  --bg-card: #1a1a2e;
+  --bg-card-hover: #22223a;
+  --bg-header: #1a1a2e;
+  --bg-footer: #0a0a14;
+  --text-primary: #e0e0e0;
+  --text-secondary: #999999;
+  --text-muted: #666666;
+  --border-color: #2a2a3e;
+  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.3);
+  --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --tab-active-bg: #e94560;
+  --tab-active-text: #ffffff;
+  --tab-inactive-bg: transparent;
+  --tab-inactive-text: #888888;
+  --tab-inactive-border: transparent;
+  --header-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}

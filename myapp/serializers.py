@@ -54,7 +54,7 @@ class UserSerializer(serializers.ModelSerializer):
 class PlatformSerializer(serializers.ModelSerializer):
     class Meta:
         model = Platform
-        fields = ['id', 'name', 'slug', 'color', 'icon', 'sort_order', 'is_active']
+        fields = ['id', 'name', 'slug', 'color', 'icon', 'display_type', 'sort_order', 'is_active']
 
 
 class HotArticleListSerializer(serializers.ModelSerializer):

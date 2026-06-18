@@ -1,4 +1,5 @@
 import subprocess
+import sys
 import django_filters
 from rest_framework import viewsets, filters, status, permissions
 from rest_framework.decorators import api_view, permission_classes
@@ -74,7 +75,7 @@ def refresh_data(request):
     """触发热点数据刷新"""
     try:
         result = subprocess.run(
-            ['python', 'manage.py', 'fetch_hot'],
+            [sys.executable, 'manage.py', 'fetch_hot'],
             capture_output=True,
             text=True,
             encoding='utf-8',

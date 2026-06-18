@@ -2,10 +2,20 @@ from django.db import models
 
 
 class Platform(models.Model):
+    class DisplayType(models.TextChoices):
+        RANKED = 'ranked', '排行榜'
+        FEED = 'feed', '信息流'
+
     name = models.CharField(max_length=50, verbose_name='平台名称')
     slug = models.SlugField(unique=True, verbose_name='URL标识')
     color = models.CharField(max_length=7, default='#58a6ff', verbose_name='主题色')
     icon = models.CharField(max_length=10, default='📰', verbose_name='图标')
+    display_type = models.CharField(
+        max_length=10,
+        choices=DisplayType.choices,
+        default=DisplayType.RANKED,
+        verbose_name='展示方式',
+    )
     sort_order = models.IntegerField(default=0, verbose_name='排序')
     is_active = models.BooleanField(default=True, verbose_name='启用')
 

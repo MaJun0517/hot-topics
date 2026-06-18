@@ -4,8 +4,8 @@ from myapp.models import Platform, HotArticle
 
 @admin.register(Platform)
 class PlatformAdmin(admin.ModelAdmin):
-    list_display = ['name', 'slug', 'color', 'icon', 'sort_order', 'is_active']
-    list_editable = ['sort_order', 'is_active']
+    list_display = ['name', 'slug', 'color', 'icon', 'display_type', 'sort_order', 'is_active']
+    list_editable = ['display_type', 'sort_order', 'is_active']
     prepopulated_fields = {'slug': ('name',)}
 
 

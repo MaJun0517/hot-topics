@@ -25,6 +25,7 @@ export function getArticles(params = {}) {
   if (params.platform) query.platform = params.platform
   if (params.q) query.q = params.q
   if (params.page) query.page = params.page
+  if (params.page_size) query.page_size = params.page_size
   if (params.ordering) query.ordering = params.ordering
   return api.get('/articles/', { params: query }).then(r => r.data)
 }

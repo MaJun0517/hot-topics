@@ -1,0 +1,55 @@
+# docker-compose.yml — 开发 & 生产环境
+# ======================================
+# 开发: docker compose up django vue-dev
+# 生产: docker compose up -d
+
+services:
+  # ---- Django API 后端 ----
+  django:
+    build: .
+    container_name: hottopics-api
+    ports:
+      - "8000:8000"
+    env_file: .env
+    volumes:
+      - ./logs:/app/logs
+      - ./db.sqlite3:/app/db.sqlite3
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ---- PostgreSQL (生产环境) ----
+  db:
+    image: postgres:16-alpine
+    container_name: hottopics-db
+    environment:
+      POSTGRES_DB: hottopics
+      POSTGRES_USER: hottopics
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hottopics"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ---- Vue 前端开发服务器 ----
+  vue-dev:
+    image: node:22-alpine
+    container_name: hottopics-frontend
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+    ports:
+      - "5173:5173"
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    profiles:
+      - dev
+
+volumes:
+  pgdata:

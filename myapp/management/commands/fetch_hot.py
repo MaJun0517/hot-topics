@@ -49,12 +49,17 @@ def _douyin() -> list[dict[str, Any]]:
     )
     data = r.json()
     results = []
-    for w in (data.get('word_list') or [])[:10]:
+    for i, w in enumerate((data.get('word_list') or [])[:10]):
+        word = w.get('word', '')
+        label = w.get('label', 0)
+        # label: 0=普通, 3=热, 5=爆 (或其他值)
+        hot_label = {0: '', 3: '🔥', 5: '💥'}.get(label, '')
+        position = w.get('position') or (i + 1)
         results.append({
-            'title': w.get('word', ''),
-            'url': w.get('share_url') or f'https://www.douyin.com/search/{w.get("word","")}',
+            'title': word,
+            'url': w.get('share_url') or f'https://www.douyin.com/search/{word}',
             'heat_score': int(w.get('hot_value', 0)),
-            'summary': f'抖音热榜第{w.get("position", "?")}位',
+            'summary': f'抖音热榜第{position}位 {hot_label}',
         })
     return results
 
@@ -67,14 +72,18 @@ def _weibo() -> list[dict[str, Any]]:
     )
     data = r.json()
     results = []
-    for item in (data.get('data', {}).get('realtime') or [])[:10]:
+    for i, item in enumerate((data.get('data', {}).get('realtime') or [])[:10]):
         word = item.get('word', '')
         scheme = item.get('word_scheme', '')
+        # word_scheme 经常是 #话题# 格式，不是 URL，需校验
+        url = scheme if scheme.startswith('http') else f'https://s.weibo.com/weibo?q={word}'
+        rank = i + 1
+        note = item.get('note', '') or item.get('category', '')
         results.append({
             'title': word,
-            'url': scheme or f'https://s.weibo.com/weibo?q={word}',
+            'url': url,
             'heat_score': int(item.get('num', 0)),
-            'summary': item.get('note', '') or f'微博热搜',
+            'summary': note or f'微博热搜第{rank}位',
         })
     return results
 
@@ -143,16 +152,22 @@ def _cctv() -> list[dict[str, Any]]:
     tree = html.fromstring(r.text)
 
     results = []
-    # 抓取首页新闻标题和链接
-    links = tree.xpath('//h3//a | //h4//a | //li//a[normalize-space()]')
     seen = set()
-    for a in links[:20]:
+
+    # 从 HTML 中提取所有带 href 的 <a>，优先匹配文章链接
+    for a in tree.xpath('//a[@href]'):
         title = (a.text_content() or '').strip()
         href = (a.get('href') or '').strip()
-        if not title or not href or len(title) < 6:
+        if not title or not href or len(title) < 8:
             continue
         if title in seen:
             continue
+
+        # 过滤非新闻链接
+        skip_patterns = ['javascript:', 'mailto:', '#', 'download', 'app', '客户端']
+        if any(p in href.lower() for p in skip_patterns):
+            continue
+
         seen.add(title)
 
         # 补全相对路径
@@ -160,14 +175,19 @@ def _cctv() -> list[dict[str, Any]]:
             href = 'https:' + href
         elif href.startswith('/'):
             href = 'https://news.cctv.com' + href
+        elif not href.startswith('http'):
+            continue
 
         results.append({
             'title': title,
             'url': href,
-            'heat_score': 0,  # 央视无热度值
+            'heat_score': 0,
             'summary': '央视新闻',
         })
-    return results[:10]
+
+        if len(results) >= 10:
+            break
+    return results
 
 
 def _youtube() -> list[dict[str, Any]]:
@@ -361,28 +381,31 @@ class Command(BaseCommand):
             return None
 
     def _save(self, items, platform):
-        """保存热点数据到数据库，按 source_url 去重"""
-        created = updated = 0
+        """保存热点数据到数据库，先清空旧数据再导入新数据，确保榜单最新"""
+        if not items:
+            return 0, 0
+
+        # 删除该平台的旧热点，保证每次抓取后 DB 只有当前榜数据
+        HotArticle.objects.filter(platform=platform).delete()
+
+        created = 0
+        seen_urls = set()
         now = timezone.now()
 
         for item in items:
             url = item.get('url', '')
-            if not url:
+            if not url or url in seen_urls:
                 continue
+            seen_urls.add(url)
 
-            article, is_new = HotArticle.objects.update_or_create(
+            HotArticle.objects.create(
                 source_url=url,
-                defaults={
-                    'title': item.get('title', '')[:200],
-                    'summary': item.get('summary', ''),
-                    'platform': platform,
-                    'heat_score': item.get('heat_score', 0),
-                    'published_at': now,
-                },
+                title=item.get('title', '')[:200],
+                summary=item.get('summary', ''),
+                platform=platform,
+                heat_score=item.get('heat_score', 0),
+                published_at=now,
             )
-            if is_new:
-                created += 1
-            else:
-                updated += 1
+            created += 1
 
-        return created, updated
+        return created, 0

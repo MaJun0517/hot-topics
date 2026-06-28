@@ -2,7 +2,7 @@ import axios from 'axios'
 
 const api = axios.create({
   baseURL: '/api',
-  timeout: 10000,
+  timeout: 30000,
 })
 
 // 请求拦截器：自动附带 Token
@@ -54,7 +54,19 @@ export const authAPI = {
 // --------- Refresh API ---------
 
 export function refreshData() {
-  return api.post('/refresh/').then(r => r.data)
+  return api.post('/refresh/', null, { timeout: 60000 }).then(r => r.data)
+}
+
+// --------- AI APIs ---------
+
+export function analyzeArticles() {
+  return api.post('/analyze/', null, { timeout: 120000 }).then(r => r.data)
+}
+
+export function getTrends(platform = null) {
+  const params = {}
+  if (platform) params.platform = platform
+  return api.get('/trends/', { params }).then(r => r.data)
 }
 
 export default api

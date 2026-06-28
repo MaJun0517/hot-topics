@@ -77,7 +77,7 @@ async function handleRefresh() {
   try {
     const res = await refreshData()
     if (res.success) {
-      // 刷新成功后重新加载页面，让用户看到最新数据
+      alert(res.detail ? `${res.message} — ${res.detail}` : res.message || '刷新完成')
       window.location.reload()
     } else {
       alert('刷新失败：' + (res.message || '未知错误'))

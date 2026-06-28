@@ -8,6 +8,8 @@ from myapp.views import (
     logout,
     user_info,
     refresh_data,
+    analyze_articles,
+    trend_overview,
 )
 
 router = DefaultRouter()
@@ -20,5 +22,7 @@ urlpatterns = [
     path('auth/logout/', logout, name='auth-logout'),
     path('auth/me/', user_info, name='auth-me'),
     path('refresh/', refresh_data, name='refresh-data'),
+    path('analyze/', analyze_articles, name='analyze-articles'),
+    path('trends/', trend_overview, name='trend-overview'),
     path('', include(router.urls)),
 ]

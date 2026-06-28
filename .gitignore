@@ -44,6 +44,9 @@ staticfiles/
 .superpowers/
 .claude/
 
+# 飞书推送临时文件
+feishu_report.md
+
 # 测试
 .coverage
 htmlcov/

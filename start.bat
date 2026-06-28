@@ -16,6 +16,17 @@ if not exist ".venv\Scripts\python.exe" (
     exit /b 1
 )
 
+:: 检查 Python 依赖
+.venv\Scripts\python.exe -c "import django" 2>nul
+if errorlevel 1 (
+    echo   [信息] 正在安装 Python 依赖...
+    .venv\Scripts\pip.exe install -r requirements.txt
+)
+
+:: 运行数据库迁移
+echo   [信息] 检查数据库迁移...
+.venv\Scripts\python.exe manage.py migrate --noinput
+
 :: 检查前端依赖
 if not exist "frontend\node_modules" (
     echo   [信息] 正在安装前端依赖...
@@ -24,11 +35,16 @@ if not exist "frontend\node_modules" (
     cd ..
 )
 
+:: 创建日志目录
+if not exist "logs" mkdir logs
+
 echo   [1/2] 启动后端 Django (端口 8000)...
-start "Django API" cmd /k "cd /d "%~dp0" && .venv\Scripts\activate && python manage.py runserver 0.0.0.0:8000"
+cd /d "%~dp0"
+start "Django API" .venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000
 
 echo   [2/2] 启动前端 Vue (端口 5173)...
-start "Vue Frontend" cmd /k "cd /d "%~dp0frontend" && npm run dev -- --host 0.0.0.0"
+cd /d "%~dp0frontend"
+start "Vue Frontend" npm run dev -- --host 0.0.0.0 --port 5173
 
 echo.
 echo   ================================
@@ -40,8 +56,6 @@ echo   后端 API:  http://localhost:8000/api
 echo   后台管理:  http://localhost:8000/admin
 echo   ================================
 echo.
-echo   关闭此窗口不会停止服务，请直接关闭两个服务窗口。
-echo.
 
-timeout /t 3 >nul
+timeout /t 5 >nul
 start http://localhost:5173

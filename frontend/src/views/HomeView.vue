@@ -1,27 +1,34 @@
 <template>
-  <div class="container">
-    <!-- 平台大标签 -->
-    <PlatformTabs
-      :platforms="platforms"
-      :activeSlug="activeSlug"
-      @select="onPlatformChange"
-    />
-    <!-- 当前平台名称 -->
-    <div class="section-header" v-if="currentPlatform">
-      <span class="section-icon">{{ currentPlatform.icon }}</span>
-      <h2 class="section-title">
-        {{ currentPlatform.name }}
-        {{ isRanked ? '热榜' : '热门内容' }}
-      </h2>
-      <span class="section-count">{{ articles.length }} 条</span>
+  <div class="home-layout">
+    <!-- 左栏：主要内容 -->
+    <div class="main-col">
+      <!-- 平台大标签 -->
+      <PlatformTabs
+        :platforms="platforms"
+        :activeSlug="activeSlug"
+        @select="onPlatformChange"
+      />
+      <!-- 当前平台名称 -->
+      <div class="section-header" v-if="currentPlatform">
+        <span class="section-icon">{{ currentPlatform.icon }}</span>
+        <h2 class="section-title">
+          {{ currentPlatform.name }}
+          {{ isRanked ? '热榜' : '热门内容' }}
+        </h2>
+        <span class="section-count">{{ articles.length }} 条</span>
+      </div>
+      <!-- 错误提示 -->
+      <div v-if="error" class="error-msg">{{ error }}</div>
+      <!-- 排行榜模式 -->
+      <ArticleList v-else-if="isRanked" :articles="articles" />
+      <!-- 信息流模式 -->
+      <FeedGrid v-else :articles="articles" />
+      <div v-if="loading" class="loading">加载中...</div>
     </div>
-    <!-- 错误提示 -->
-    <div v-if="error" class="error-msg">{{ error }}</div>
-    <!-- 排行榜模式：有明确热榜的平台（抖音、微博等） -->
-    <ArticleList v-else-if="isRanked" :articles="articles" />
-    <!-- 信息流模式：无明确热榜的平台（小红书、头条等） -->
-    <FeedGrid v-else :articles="articles" />
-    <div v-if="loading" class="loading">加载中...</div>
+    <!-- 右栏：AI 趋势解读 -->
+    <div class="side-col">
+      <TrendSidebar :platform="activeSlug" />
+    </div>
   </div>
 </template>
 
@@ -32,6 +39,7 @@ import { getPlatforms, getArticles } from '../api'
 import PlatformTabs from '../components/PlatformTabs.vue'
 import ArticleList from '../components/ArticleList.vue'
 import FeedGrid from '../components/FeedGrid.vue'
+import TrendSidebar from '../components/TrendSidebar.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -88,6 +96,22 @@ function onPlatformChange(slug) {
 </script>
 
 <style scoped>
+.home-layout {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+.main-col {
+  flex: 1;
+  min-width: 0;
+}
+.side-col {
+  flex: 0 0 280px;
+}
+
 .section-header {
   display: flex;
   align-items: center;
@@ -123,5 +147,15 @@ function onPlatformChange(slug) {
   text-align: center;
   padding: 40px;
   color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  .home-layout {
+    flex-direction: column;
+  }
+  .side-col {
+    flex: 1 1 auto;
+    width: 100%;
+  }
 }
 </style>

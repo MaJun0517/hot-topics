@@ -16,6 +16,12 @@
       </router-link>
     </h3>
     <p class="feed-card-summary" v-if="article.summary">{{ article.summary }}</p>
+    <div class="ai-tags" v-if="article.ai_keywords?.length">
+      <span class="ai-mini-tag" v-for="(kw, idx) in article.ai_keywords.slice(0, 4)" :key="idx">
+        {{ kw }}
+      </span>
+      <span v-if="article.ai_sentiment" class="sentiment-dot" :class="'sentiment-' + article.ai_sentiment" />
+    </div>
     <div class="feed-card-footer">
       <span class="heat" :style="{ color: article.platform_color }">
         🔥 {{ formatHeat(article.heat_score) }}
@@ -110,5 +116,35 @@ function formatTime(dateStr) {
 }
 time {
   color: var(--text-muted);
+}
+.ai-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.ai-mini-tag {
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
+.sentiment-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-left: 2px;
+}
+.sentiment-dot.sentiment-positive {
+  background: #4caf50;
+}
+.sentiment-dot.sentiment-negative {
+  background: #f44336;
+}
+.sentiment-dot.sentiment-neutral {
+  background: #9e9e9e;
 }
 </style>

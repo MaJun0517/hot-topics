@@ -41,6 +41,11 @@ class HotArticle(models.Model):
     published_at = models.DateTimeField(verbose_name='发布时间')
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='入库时间')
     updated_at = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    # AI 分析字段
+    ai_keywords = models.JSONField(default=list, blank=True, verbose_name='AI关键词')
+    ai_summary = models.TextField(blank=True, default='', verbose_name='AI摘要')
+    ai_sentiment = models.CharField(max_length=10, blank=True, default='', verbose_name='情感倾向')
+    ai_analyzed_at = models.DateTimeField(null=True, blank=True, verbose_name='AI分析时间')
 
     class Meta:
         ordering = ['-heat_score', '-created_at']

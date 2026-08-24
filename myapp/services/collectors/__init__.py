@@ -6,9 +6,12 @@
 from __future__ import annotations
 
 from myapp.services.collectors.base import BaseBackend, CollectedItem
+from myapp.services.collectors.anysearch import AnySearchBackend
 from myapp.models import Source
 
-BACKEND_REGISTRY: dict[str, type[BaseBackend]] = {}
+BACKEND_REGISTRY: dict[str, type[BaseBackend]] = {
+    'anysearch': AnySearchBackend,
+}
 
 
 def run_source(source: Source) -> tuple[list[CollectedItem], str | None]:

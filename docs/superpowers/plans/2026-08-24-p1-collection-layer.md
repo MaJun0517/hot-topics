@@ -762,7 +762,7 @@ BAIDU_MD = """# 百度实时热搜
 class IterRankedRowsTest(TestCase):
     def test_weibo(self):
         items = parse_weibo_hotlist(WEIBO_MD)
-        self.assertEqual(len(items), 2)          # 第3行无热度但应有标题
+        self.assertEqual(len(items), 2)          # 第3行无热度 → 跳过（只保留正热度行）
         self.assertEqual(items[0].title, '测试话题一')
         self.assertEqual(items[0].heat_score, 1234567)
         self.assertIn('s.weibo.com', items[0].url)
@@ -820,9 +820,18 @@ def iter_ranked_rows(text: str):
         heat = 0
         for token in parts[1:]:
             h = extract_heat_num(token.strip())
+            if h == 0:
+                # 裸整数热度回退（真实微博热搜为裸整数，如 1234567）
+                try:
+                    h = int(token.strip().replace(',', ''))
+                except ValueError:
+                    h = 0
             if h > 0:
                 heat = h
                 break
+        if heat <= 0:
+            # 无正热度行跳过（热榜条目热度是核心信号；热度格式覆盖在 P1 验证阶段细化）
+            continue
         yield int(m.group(1)), title, heat
 
 

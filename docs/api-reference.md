@@ -9,6 +9,7 @@
 | /api/articles/<id>/ | GET | 无 | 文章详情（含 ai_keywords/sentiment/summary） |
 | /api/trends/ | GET | 无 | AI 趋势概览（关键词云+情感分布+LLM摘要+Top5文章） |
 | /api/trends/?platform=douyin | GET | 无 | 单平台趋势概览 |
+| /api/collection-status/ | GET | Token | 采集状态（源健康 + 上升话题，返回 {sources, rising_topics}） |
 | /api/refresh/ | POST | Token | 一键刷新（ingest.run_refresh()：抓取→AI分析(含LLM)→飞书推送，进程内） |
 | /api/analyze/ | POST | Token | 触发 AI 分析（?llm=1 或 body.llm=true 时含 LLM 摘要） |
 | /api/auth/register/ | POST | 无 | 注册 |

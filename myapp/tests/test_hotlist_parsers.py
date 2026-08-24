@@ -18,7 +18,7 @@ BAIDU_MD = """# 百度实时热搜
 class IterRankedRowsTest(TestCase):
     def test_weibo(self):
         items = parse_weibo_hotlist(WEIBO_MD)
-        self.assertEqual(len(items), 2)          # 第3行无热度但应有标题
+        self.assertEqual(len(items), 2)          # 第3行无热度 → 跳过
         self.assertEqual(items[0].title, '测试话题一')
         self.assertEqual(items[0].heat_score, 1234567)
         self.assertIn('s.weibo.com', items[0].url)

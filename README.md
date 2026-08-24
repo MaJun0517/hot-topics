@@ -1,6 +1,6 @@
 # 🔥 每日热点聚合平台
 
-> 一键拉取抖音、微博、头条、小红书、央视新闻、YouTube 六大平台实时热点，AI 关键词提取 + 情感分析 + LLM 趋势解读，支持排行榜/信息流双模式展示与飞书一键推送。
+> 一键聚合微博、百度、头条、知乎、B站、油管、RSS 与兜底 8 类平台实时热点，AI 关键词提取 + 情感分析 + LLM 趋势解读，支持排行榜/信息流双模式展示与飞书一键推送。
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python)
 ![Django](https://img.shields.io/badge/Django-6.0-092E20?logo=django)
@@ -14,10 +14,10 @@
 
 | 特性 | 说明 |
 |------|------|
-| 🎯 **官方数据源** | 直接调用抖音/微博/头条官方 JSON API，非搜索引擎二次抓取 |
-| ⚡ **并发抓取** | `ThreadPoolExecutor` 6 平台并行抓取，5-10 秒完成全部刷新 |
+| 🎯 **多后端采集** | Crawl4AI/Firecrawl 渲染热榜页 + Agent-Reach/AnySearch 扩平台，后端池化可扩展 |
+| ⚡ **并发抓取** | `ThreadPoolExecutor` 8 平台并行抓取，5-10 秒完成全部刷新 |
 | 🤖 **AI 分析** | jieba TF-IDF 关键词提取 + 词典情感分析 + DeepSeek LLM 趋势摘要 |
-| 🎨 **双模式展示** | 有热度值的平台（抖音/微博/头条）→ 排行榜；无热度值的平台 → 信息流卡片 |
+| 🎨 **双模式展示** | 有热度值的平台（微博/百度/头条/知乎）→ 排行榜；无热度值的平台 → 信息流卡片 |
 | 📊 **AI 趋势面板** | 右侧栏展示：关键词云、情感分布柱状图、LLM 跨平台洞察 |
 | 🔐 **Token 认证** | 注册/登录/退出完整认证体系，Axios 拦截器自动携带 Token |
 | 🐳 **Docker 部署** | 多阶段构建，PostgreSQL + Gunicorn 生产就绪 |
@@ -97,11 +97,11 @@ docker compose up -d                 # 生产模式
 │   ├── models.py             # Platform + HotArticle（含 hot_level / ai_summary_type）
 │   ├── views.py              # DRF 端点 + 刷新/AI 编排 + 趋势概览
 │   ├── services/
-│   │   ├── scrapers/         # 采集器（每平台一 fetch() + 注册表）
+│   │   ├── collectors/       # 采集后端池（agent_reach/anysearch/crawl4ai/firecrawl + run_source 路由）
 │   │   ├── ingest.py         # 编排层（进程内，无 subprocess 重入）
 │   │   ├── feishu.py         # 飞书推送
 │   │   └── ai.py             # jieba + 情感 + LLM
-│   └── management/commands/  # fetch_hot / analyze_hot / seed_platforms（薄包装）
+│   └── management/commands/  # fetch_hot / analyze_hot / seed_platforms / seed_sources（薄包装）
 ├── myproject/                # Django 配置（django-environ 读 .env）
 ├── frontend/                 # Vue 3 + Vite（dev 端口 5175）
 ├── docs/                     # 分文档（架构/开发/采集/AI/飞书/API/修复记录）
@@ -112,9 +112,9 @@ docker compose up -d                 # 生产模式
 ## 🔧 管理命令
 
 ```bash
-python manage.py fetch_hot                    # 抓取全部平台（upsert + 下榜删除）
+python manage.py fetch_hot [--source <slug>]  # 抓取全部（或指定源，upsert + 下榜删除）
 python manage.py analyze_hot --all            # AI 分析 + LLM 趋势摘要
-python manage.py seed_platforms               # 初始化 6 平台
+python manage.py seed_platforms               # 初始化 8 平台
 python manage.py test myapp.tests             # 运行测试
 ```
 

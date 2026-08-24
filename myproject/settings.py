@@ -26,6 +26,8 @@ env = environ.Env(
     # Firecrawl 云抓取（兜底）
     FIRECRAWL_API_KEY=(str, ''),
     FIRECRAWL_API_URL=(str, 'https://api.firecrawl.dev'),
+    # Agent-Reach CLI（多平台读取/搜索，安装后填可执行路径）
+    AGENT_REACH_CLI=(str, ''),
     # AI 服务
     AI_LLM_ENABLED=(bool, False),
     AI_LLM_API_URL=(str, 'https://api.openai.com/v1/chat/completions'),
@@ -182,6 +184,9 @@ CRAWL4AI_URL = env('CRAWL4AI_URL')
 # ---- Firecrawl 云抓取（兜底）----
 FIRECRAWL_API_KEY = env('FIRECRAWL_API_KEY')
 FIRECRAWL_API_URL = env('FIRECRAWL_API_URL')
+
+# ---- Agent-Reach CLI（多平台读取/搜索）----
+AGENT_REACH_CLI = env('AGENT_REACH_CLI')
 
 # ---- 生产环境安全（DEBUG=False 时生效）----
 if not DEBUG:

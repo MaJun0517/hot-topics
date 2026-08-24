@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import timedelta
 
 from django.utils import timezone
 
@@ -234,3 +235,48 @@ def run_refresh() -> dict:
         'analyze': analyze_result,
         'feishu': feishu_msg,
     }
+
+
+# ---------- 上升话题识别 ----------
+
+def detect_rising_topics(
+    window_hours: int = 6,
+    min_growth_ratio: float = 0.5,
+    top_n: int = 20,
+) -> list[dict]:
+    """识别上升话题：新上榜（first_seen 在窗口内）或最近快照显著升温。
+
+    返回按上升分降序的列表，每项含 article/title/platform_slug/heat/growth_ratio。
+    """
+    now = timezone.now()
+    cutoff = now - timedelta(hours=window_hours)
+    scored: list[dict] = []
+
+    # 新上榜（窗口内首次出现）—— 直接计入
+    new_articles = HotArticle.objects.filter(first_seen_at__gte=cutoff).select_related('platform')
+    for a in new_articles:
+        scored.append({
+            'article': a, 'title': a.title, 'platform_slug': a.platform.slug,
+            'heat': a.heat_score, 'growth_ratio': None, 'first_seen_at': a.first_seen_at,
+            'score': 2.0,
+        })
+
+    # 升温（最近两条快照显著增长）—— 且不是新上榜重复
+    existing_ids = {d['article'].pk for d in scored}
+    for a in HotArticle.objects.exclude(pk__in=existing_ids).prefetch_related('heat_snapshots'):
+        snaps = list(a.heat_snapshots.order_by('-captured_at')[:2])
+        if len(snaps) < 2:
+            continue
+        prev, cur = snaps[1].heat, snaps[0].heat
+        if prev <= 0:
+            continue
+        ratio = (cur - prev) / prev
+        if ratio >= min_growth_ratio:
+            scored.append({
+                'article': a, 'title': a.title, 'platform_slug': a.platform.slug,
+                'heat': cur, 'growth_ratio': ratio, 'first_seen_at': a.first_seen_at,
+                'score': ratio,
+            })
+
+    scored.sort(key=lambda d: d['score'], reverse=True)
+    return scored[:top_n]

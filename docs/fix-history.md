@@ -16,6 +16,18 @@
 | trend_overview 跨平台洞察从未真正置顶 | 修正守卫逻辑：先移除已存在条目再插入最前（测试抓出） |
 | 跨平台洞察被平台摘要覆盖 | 落点改选「非任一平台 Top1」的最低热度文章（新增测试） |
 
+## 2026-08-24 P1 采集层验证发现
+
+| 问题 | 根因 | 修复/状态 |
+|------|------|-----------|
+| Crawl4AI 后端按新版 API 写（`{url}` + `data.markdown`） | 实际复用的容器是 0.9.x（`{urls}` 数组 + Bearer token + `markdown.raw_markdown` 嵌套） | 适配 0.9.x：urls 数组 + `CRAWL4AI_TOKEN` + raw_markdown 解析（已提交 `3b4369e`） |
+| 热榜页直连 HTML 拿不到列表 | 微博 302→登录页、知乎 403、百度列表 JS 渲染、头条热榜页 404（无公开 URL） | Crawl4AI 容器渲染：**百度可抓但需真实解析器**（结构是 `[N ![img]]`+热度独立行+`[标题](url)`）；**微博/知乎 headless 仍被反爬挡（容器 500）**；头条无解 |
+| 聚合站可覆盖被挡平台 | — | rebang.today / tophub.today 经 Crawl4AI 渲染良好（`[标题](url)` 干净列表），为微博/知乎/百度/头条热榜的**候选替代方案**，待定 |
+| agent-reach 1.5.0 无 `read` 命令 | CLI 是配置/诊断/skill 管理器；平台读取走 SKILL.md 路由到底层工具（B站搜索 API、yt-dlp、feedparser、Jina） | `AgentReachBackend` 假设的 `agent-reach read` 接口**不匹配** → 需改直连底层工具（B站 `ranking/v2`、yt-dlp、feedparser），已**暂缓** |
+| AnySearch 关键词兜底数据质量差 | 返回通用搜索页（BBC/Facebook/聚合站首页等），heat=0，非真实热点 | 停用 `keyword-fallback` 默认源 |
+| dev 库混入历次会话测试残留 | qctest/qctest2/qcerr 平台、`errsrc` 源（chain `['_boom']`）、旧抖音文章 | 已清理（源/平台/文章/快照级联删除） |
+| 当前激活源全部停用/暂缓 | 热榜页无可行方案、agent-reach 后端待改写、兜底垃圾 | 微博/百度/知乎/头条/关键词兜底已停用；B站/油管仅剩激活但后端待改写 → 采集层暂不产数据，等待源方案确定 |
+
 ## 2026-06-29 修复
 
 | 问题 | 根因 | 修复 |

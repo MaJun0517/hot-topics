@@ -43,7 +43,6 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 | [docs/api-reference.md](docs/api-reference.md) | API 端点、trends 结构、前端超时配置 |
 | [docs/fix-history.md](docs/fix-history.md) | 已知问题 & 修复记录 |
 | [使用说明书.md](使用说明书.md) | 用户手册 |
-| [项目经历.md](项目经历.md) | 项目经历（简历向） |
 
 ## 注意事项
 

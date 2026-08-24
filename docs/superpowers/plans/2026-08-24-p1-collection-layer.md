@@ -1283,6 +1283,8 @@ class ParseAgentReachOutputTest(TestCase):
 
 
 class AgentReachBackendTest(TestCase):
+    # hermetic：__file__ 必存在，使 Path(AGENT_REACH_CLI).is_file() 通过，subprocess 被 mock
+    @override_settings(AGENT_REACH_CLI=__file__)
     def setUp(self):
         self.p = Platform.objects.create(name='B站', slug='bilibili', color='#111', icon='1')
 
@@ -1338,9 +1340,11 @@ def parse_agent_reach_output(text: str) -> list[CollectedItem]:
     blocks = re.split(r'\n\d+\.\s+', text)
     for block in blocks:
         lines = block.strip().split('\n')
-        title = lines[0].strip() if lines else ''
-        if not title or title.startswith(('#', '##')):
+        first = lines[0].strip() if lines else ''
+        if not first or first.startswith(('#', '##')):
             continue
+        # 标题行可能为 `标题  UP名`（2+ 空格分隔）→ 只取标题，丢弃作者
+        title = re.split(r'\s{2,}|\t', first)[0].strip()
         url = ''
         content_parts: list[str] = []
         heat = 0
@@ -1416,7 +1420,7 @@ BACKEND_REGISTRY['agent_reach'] = AgentReachBackend
 - [ ] **Step 4: 运行确认通过**
 
 Run: `.venv\Scripts\python.exe manage.py test myapp.tests.test_collectors_agent_reach -v 2`
-Expected: PASS（2 tests）
+Expected: PASS（3 tests —— ParseAgentReachOutputTest 1 + AgentReachBackendTest 2）
 
 - [ ] **Step 5: 提交**
 

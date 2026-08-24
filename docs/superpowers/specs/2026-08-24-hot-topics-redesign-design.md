@@ -36,6 +36,8 @@
 
 **刷新策略**：P1 起**仅手动触发**；数据质量达标后引入**周期任务**（per-source `interval` 字段预留，首版不启用，参照招投标系统 `COLLECT_INTERVAL_MINUTES=0` 阶段做法）。
 
+> 本规格为产品级设计文档；**实施计划（writing-plans）将按 P1/P2/P3 分拆为多份**，每份一个计划-实施周期，避免单份计划过大。
+
 ## 4. 现状与参考
 
 - **现状**：Django 6 + DRF + PostgreSQL 18；`myapp/services/scrapers/` 6 个手写 HTTP 抓取器注册进 `SCRAPER_REGISTRY`（抖音/微博/头条/小红书/央视/油管）；油管靠 AnySearch CLI 兜底；`ingest.py` 进程内编排（`fetch_all` / `analyze_all` / `run_refresh`）；`save_items` 按 `(platform, source_url)` upsert + 下榜删除。
@@ -105,7 +107,7 @@
 ### 6.3 趋势轨迹（内容创作者核心需求）
 
 - `HotArticle` 新增 `first_seen_at`（首次上榜时间）。
-- 新增 `HeatSnapshot`（或文章 `heat_history` JSON）：每次刷新记录热度快照。
+- 新增 `HeatSnapshot` 表（FK→HotArticle + heat + captured_at，unique(article, captured_at)）：每次刷新记录热度快照，支持 SQL 查询全库上升话题与详情页热度轨迹。
 - **上升话题识别**：基于「新上榜（first_seen 近）+ 热度快速升温」计算上升信号，供首页「🔥 上升话题」区块、AI 选题建议、飞书简报使用。
 
 ### 6.4 默认源集

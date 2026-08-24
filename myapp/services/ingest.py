@@ -81,10 +81,13 @@ def save_items(items: list[CollectedItem], platform: Platform) -> tuple[int, int
     return created, updated
 
 
-def _collect_source(source: Source) -> list[CollectedItem]:
-    """跑单个源的后端链，返回归一化条目（后端内部已限速/重试）。"""
-    items, _err = run_source(source)
-    return items
+def _collect_source(source: Source) -> tuple[list[CollectedItem], str | None]:
+    """跑单个源的后端链，返回 (归一化条目, 错误)。
+
+    run_source 内部已限速/重试；当整个后端链都失败（无兜底结果）时返回
+    (items=[], err=消息)，由 fetch_all 区分「后端错误」与「确实无内容」。
+    """
+    return run_source(source)
 
 
 def fetch_all(source_slug: str | None = None) -> dict:
@@ -104,7 +107,7 @@ def fetch_all(source_slug: str | None = None) -> dict:
         for future in as_completed(future_map):
             source = future_map[future]
             try:
-                items = future.result()
+                items, err = future.result()
             except Exception as e:  # noqa: BLE001
                 result['failed'].append(source.slug)
                 source.last_collected_at = now
@@ -112,10 +115,16 @@ def fetch_all(source_slug: str | None = None) -> dict:
                 source.save(update_fields=['last_collected_at', 'last_result'])
                 continue
             if not items:
-                result['skipped'].append(source.slug)
-                source.last_collected_at = now
-                source.last_result = {'status': 'empty'}
-                source.save(update_fields=['last_collected_at', 'last_result'])
+                if err:
+                    result['failed'].append(source.slug)
+                    source.last_collected_at = now
+                    source.last_result = {'status': 'error', 'message': err}
+                    source.save(update_fields=['last_collected_at', 'last_result'])
+                else:
+                    result['skipped'].append(source.slug)
+                    source.last_collected_at = now
+                    source.last_result = {'status': 'empty'}
+                    source.save(update_fields=['last_collected_at', 'last_result'])
                 continue
             created, updated = save_items(items, source.platform)
             result['created'] += created

@@ -1062,6 +1062,12 @@ from myapp.services.collectors.crawl4ai import Crawl4AIBackend
 BACKEND_REGISTRY['crawl4ai'] = Crawl4AIBackend
 ```
 
+> **部署说明（已确认：本地 Docker 容器）**：启动 Crawl4AI 渲染服务（与招投标系统一致，监听 11235）：
+> ```bash
+> docker run -d -p 11235:11235 --name crawl4ai crawl4ai/crawl4ai:latest
+> ```
+> 然后在 `.env` 设 `CRAWL4AI_URL=http://localhost:11235`。未启动容器/未配置时后端自动退化为直连 HTML（Task 6 已实现），不会报错。
+
 - [ ] **Step 4: 运行确认通过**
 
 Run: `.venv\Scripts\python.exe manage.py test myapp.tests.test_collectors_crawl4ai -v 2`

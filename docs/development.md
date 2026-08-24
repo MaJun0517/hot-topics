@@ -1,0 +1,102 @@
+# 开发指南
+
+## 环境要求
+
+- Python 3.12+（项目用 3.13.7，已内置 `.venv`）
+- Node.js 18+ / npm 9+
+- PostgreSQL 18（本地服务，见下）
+- Windows 10/11
+
+## 启动
+
+```bash
+# 一键启动（自动装依赖 + migrate + 起前后端）
+start.bat
+
+# 手动
+.venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000   # 后端
+cd frontend && npm run dev                                    # 前端（端口 5175）
+```
+
+访问：前端 `http://localhost:5175`、API `http://localhost:8000/api/`、后台 `http://localhost:8000/admin/`。
+
+## 新环境初始化
+
+1. 在 PostgreSQL 建独立库/账号（不碰其它项目库）：
+   ```sql
+   CREATE USER hot_topics WITH PASSWORD 'xxx' CREATEDB;
+   CREATE DATABASE hot_topics OWNER hot_topics;
+   ```
+2. `cp .env.example .env`，编辑 `.env`（DATABASE_URL / SECRET_KEY / AI_LLM_* / FEISHU_USER_ID / CORS_ORIGINS）
+3. 迁移 + 初始化 + 建管理员：
+   ```bash
+   .venv\Scripts\python.exe manage.py migrate
+   .venv\Scripts\python.exe manage.py seed_platforms
+   .venv\Scripts\python.exe manage.py createsuperuser
+   ```
+
+## 常用命令
+
+```bash
+# 抓取最新热点（upsert + 下榜删除，保留仍在榜文章的 id 与 AI 分析）
+.venv\Scripts\python.exe manage.py fetch_hot
+.venv\Scripts\python.exe manage.py fetch_hot --platform douyin
+
+# AI 分析（jieba 关键词+情感，不含 LLM）
+.venv\Scripts\python.exe manage.py analyze_hot
+# AI 分析 + LLM 趋势摘要（需 .env 配 AI_LLM_ENABLED=True + AI_LLM_API_KEY）
+.venv\Scripts\python.exe manage.py analyze_hot --all
+.venv\Scripts\python.exe manage.py analyze_hot --dry-run   # 预览不写库
+
+# 初始化平台配置（幂等）
+.venv\Scripts\python.exe manage.py seed_platforms
+
+# Django shell / dbshell（-X utf8 避免 GBK 报错）
+.venv\Scripts\python.exe -X utf8 manage.py shell
+.venv\Scripts\python.exe -X utf8 manage.py dbshell
+```
+
+## 测试 & 代码检查
+
+```bash
+# 全部测试（40 个：模型 / API / 抓取器解析 / 编排 upsert）
+.venv\Scripts\python.exe manage.py test myapp.tests
+
+# 单个测试类（如解析 likedCount 的"万"格式）
+.venv\Scripts\python.exe manage.py test myapp.tests.test_scrapers.ParseLikedCountTest
+
+# 单个测试方法
+.venv\Scripts\python.exe manage.py test myapp.tests.test_api.PlatformAPITest.test_list_platforms
+
+# 后端 Lint（ruff，requirements.txt 未含，需 python -m pip install ruff）
+.venv\Scripts\python.exe -m ruff check myapp/ myproject/
+
+# 前端构建检查
+cd frontend && npm run build
+```
+
+> 注意：`pip.exe` 启动器可能损坏，用 `python -m pip` 代替；国内网络用镜像 `-i https://pypi.tuna.tsinghua.edu.cn/simple`。
+
+## 前端交互行为
+
+### 排行榜视图（display_type=ranked，如微博、头条）
+- 首次加载 10 条，默认只展示前 3 条
+- 超过 3 条时显示"展开全部 N 条 ▼"按钮（纯文字，无边框），点击变"收起 ▲"
+- 切换平台自动重置为折叠状态
+
+### 信息流视图（display_type=feed，如小红书、抖音）
+- 首次加载 10 条（2 列网格）
+- 滚动到底部自动加载下一页（IntersectionObserver，提前 200px 触发）
+- 底部哨兵显示"加载中..."或"下拉加载更多"
+- 切换平台自动重置分页
+
+### 平台标签（PlatformTabs）
+- `position: sticky; top: 56px; z-index: 99` 固定在 header 下方，滚动时始终可见
+
+### 刷新按钮
+- 位于首页标题栏（平台图标和标题右侧），不在 header 中
+- 点击触发 `/api/refresh/` → 抓取 + AI 分析 + 飞书推送 → 自动刷新页面
+
+### 导航
+- Header：Logo + 首页链接 + 刷新 + 登录/注册（固定明亮冷色主题，无暗模式）
+- Footer：关于 + 联系 + 版权信息

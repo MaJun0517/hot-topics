@@ -1,0 +1,55 @@
+# 已知问题 & 修复记录
+
+## 2026-08-24 架构重构
+
+| 问题 | 修复 |
+|------|------|
+| 刷新/AI 分析通过 subprocess 重入 Django，依赖 CWD、阻塞 worker | 抽 `services/ingest.py` 编排层，视图进程内调用 `run_refresh()` / `analyze_all()`，彻底删除 subprocess |
+| 抓取器逻辑全堆在 `fetch_hot.py` 命令里，与存储耦合 | 抽 `services/scrapers/` 采集器包（base + 每平台一模块 + 注册表），命令瘦身为薄包装 |
+| 飞书推送 130 行章鱼函数在 views.py | 抽 `services/feishu.py`（渲染/路径探测/发送），`FEISHU_USER_ID` 移入 `.env` |
+| LLM 配置双源读取（settings vs ai.py os.environ），默认值漂移 | ai.py 统一读 `settings.AI_LLM_*`，删除模块级独立默认值 |
+| 抖音爆/热靠 `'💥' in summary` 字符串匹配 | `HotArticle.hot_level` 结构化字段（0/3/5），抓取器直接落库，feishu 按字段判断 |
+| `[Cross]`/`[平台]` 前缀协议隐式耦合 | `ai_summary_type` 字段（platform/cross）分类，trend_overview 优先按字段查询（兼容旧前缀） |
+| 抓取全量 delete→create，id 全变、AI 分析被清 | `save_items` 按 `(platform, source_url)` upsert + 下榜删除，保留 id 与 AI 分析 |
+| 前端默认平台硬编码 'douyin' | 从 `platforms[0]` 推导；refresh 超时 60s→300s 对齐后端；后端分页默认 5→10 |
+| 热度"万"格式化/解析写两套 | 收敛到 `scrapers.base.parse_liked_count` / `extract_heat_num`；AnySearch 路径改为 `settings.ANYSEARCH_CLI` |
+| trend_overview 跨平台洞察从未真正置顶 | 修正守卫逻辑：先移除已存在条目再插入最前（测试抓出） |
+| 跨平台洞察被平台摘要覆盖 | 落点改选「非任一平台 Top1」的最低热度文章（新增测试） |
+
+## 2026-06-29 修复
+
+| 问题 | 根因 | 修复 |
+|------|------|------|
+| 飞书推送不全，仅显示标题行 | Windows 上通过 `lark-cli.cmd`（cmd.exe 包装器）传多行参数会截断换行符 | 用 `node.exe` 直接调用 lark-cli 入口脚本 `run.js`，bash 变量传递内容，多行完整送达 |
+| 飞书推送失败（lark-cli 未安装） | Windows 上 Python subprocess 找不到 npm 全局安装的 lark-cli | `shutil.which('lark-cli')` 解析完整路径 + `%APPDATA%\npm` 回退 |
+| 飞书推送不区分抖音热/爆 | 推送格式统一用 🔥，未读取 label | 按 hot_level 字段显示 `💥爆`，否则 `🔥` |
+| 排行榜显示 10 条太多 | 默认全量展示，首屏过长 | 默认显示前 3 条，展开按钮切换 |
+| 信息流只加载 5 条 | page_size=5 且无分页 | page_size→10，IntersectionObserver 无限滚动 |
+| 关于/联系占据 header 空间 | 次要页面不应在主导航 | 移至 AppFooter，header 只保留首页 |
+| 平台标签滚动时消失 | 无 sticky 定位 | `position: sticky; top: 56px` 固定在 header 下方 |
+| 刷新按钮位置不直观 | 在 header 右侧，与内容区分离 | 移至 HomeView 标题栏，紧邻平台名和文章数 |
+
+## 2026-06-28 修复
+
+| 问题 | 根因 | 修复 |
+|------|------|------|
+| 微博 URL 是 `#hashtag#` 假链接 | `word_scheme` 返回话题标签非 URL | 校验 `http` 前缀，否则用搜索链接 |
+| 抖音 `position` 缺失 | API 不返回 `position` 字段 | enumerate 索引兜底，`label` 映射热度 |
+| 央视新闻只抓 4 条 | XPath `//h3//a` 过于严格 | 改为 `//a[@href]` 全量提取 + 过滤 |
+| `enumerate(list)[:10]` 报错 | enumerate 对象不可切片 | → `enumerate(list[:10])` |
+| 榜单残留旧数据不更新 | `update_or_create` 保留下榜文章 | 每次抓取先 `delete()` 再 `create`（后被 upsert 方案取代） |
+| 同批次重复 URL | 央视首页多链指向同一 URL | `seen_urls` set 去重 |
+| AI 趋势显示"暂无数据" | `trend_overview` 变量名 `articles` 漏改 | → `top_articles`，两处引用全部更新 |
+| 跨平台洞察被平台摘要覆盖 | 先后存到同一 Top1 文章 | 跨平台洞察存到最低热度文章，平台摘要存到各自 Top1 |
+| 关键词含 "hot/new/头条" 等干扰 | 停用词不够 + 平台关键词混入文章 | 停用词扩至 120+、平台关键词独立展示不混入 |
+| 前端刷新超时 | 全局 axios timeout 仅 10s | 全局→30s，refresh→60s，analyze→120s |
+
+## 通用注意事项
+
+- Python 用 `.venv\Scripts\python.exe -X utf8` 避免 GBK 编码报错
+- batch 文件必须 CRLF 换行（不是 LF）
+- `start.bat` 不嵌套 cmd /k 引号
+- 飞书 Markdown 会被转为 post 格式，不支持表格
+- 油管数据质量不稳定（AnySearch 回退，返回工具链接非真实视频）
+- `pip.exe` 启动器可能损坏，用 `python -m pip`；国内网络加清华镜像
+- 变量重命名后必须检查整个函数的所有引用（Python 没有编译时检查）

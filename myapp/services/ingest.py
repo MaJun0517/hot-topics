@@ -13,13 +13,14 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from django.utils import timezone
 
-from myapp.models import HotArticle, Platform
+from myapp.models import HeatSnapshot, HotArticle, Platform
 from myapp.services.ai import (
     analyze_article,
     generate_cross_platform_insight,
     generate_trend_summary,
     llm_enabled,
 )
+from myapp.services.collectors.base import CollectedItem
 from myapp.services.scrapers import ScrapedItem, get_scraper
 
 # 文章级分析范围：每平台取热度 Top10
@@ -34,11 +35,12 @@ def _active_platforms(platform_slug: str | None = None) -> list[Platform]:
     return list(Platform.objects.filter(is_active=True))
 
 
-def save_items(items: list[ScrapedItem], platform: Platform) -> tuple[int, int]:
-    """入库：按 source_url upsert + 下榜删除。
+def save_items(items: list[CollectedItem], platform: Platform) -> tuple[int, int]:
+    """入库：按 source_url upsert + 下榜删除；记录 first_seen_at 与热度快照。
 
-    相比原先的「先清空再重建」，此方案保留仍在榜文章的 id 与 AI 分析字段，
-    只有真正下榜的文章才被清理；返回值 (created, updated) 均真实有效。
+    - 新建文章写 first_seen_at；已存在保留。
+    - item.content 写入 HotArticle.summary。
+    - 每轮对每篇记录一条 HeatSnapshot（幂等：同 (article, captured_at) 跳过）。
     """
     if not items:
         return (0, 0)
@@ -46,6 +48,7 @@ def save_items(items: list[ScrapedItem], platform: Platform) -> tuple[int, int]:
     now = timezone.now()
     seen_urls: set[str] = set()
     created = updated = 0
+    snap_rows: list[HeatSnapshot] = []
 
     for item in items:
         url = item.url
@@ -54,20 +57,25 @@ def save_items(items: list[ScrapedItem], platform: Platform) -> tuple[int, int]:
         seen_urls.add(url)
         defaults = {
             'title': item.title[:200],
-            'summary': item.summary,
+            'summary': item.content,
             'heat_score': item.heat_score,
             'hot_level': item.hot_level,
             'published_at': item.published_at or now,
         }
-        _, was_created = HotArticle.objects.update_or_create(
+        obj, was_created = HotArticle.objects.update_or_create(
             platform=platform, source_url=url, defaults=defaults,
         )
         if was_created:
+            obj.first_seen_at = now
+            obj.save(update_fields=['first_seen_at'])
             created += 1
         else:
             updated += 1
+        snap_rows.append(HeatSnapshot(article=obj, heat=item.heat_score, captured_at=now))
 
-    # 清理本次未上榜的旧文章
+    # 批量写快照（幂等：uniq_article_captured_at + ignore_conflicts）
+    HeatSnapshot.objects.bulk_create(snap_rows, ignore_conflicts=True)
+
     HotArticle.objects.filter(platform=platform).exclude(source_url__in=seen_urls).delete()
     return created, updated
 

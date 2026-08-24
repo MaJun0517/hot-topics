@@ -28,9 +28,9 @@ start.bat
 ```
 hot-topics/
 ├── start.bat              # 一键启动脚本
-├── db.sqlite3             # SQLite 数据库（248KB）
-├── .env                   # 环境变量（SECRET_KEY, DEBUG, AI_LLM_*）
-├── requirements.txt       # Python 依赖
+├── db.sqlite3             # 【遗留】迁移前 SQLite 库，现使用 PostgreSQL 18（本地服务）
+├── .env                   # 环境变量（SECRET_KEY, DEBUG, DATABASE_URL, AI_LLM_*, FEISHU_USER_ID）
+├── requirements.txt       # Python 依赖（含 psycopg[binary]）
 ├── manage.py              # Django 入口
 ├── myproject/             # Django 项目配置
 │   ├── settings.py        # 数据库、CORS、DRF、日志、AI 配置
@@ -50,7 +50,8 @@ hot-topics/
 │   │   └── ai.py          # jieba 关键词 + 词典情感 + LLM 摘要（配置统一读 settings）
 │   └── management/commands/
 │       ├── fetch_hot.py   # 薄包装 → ingest.fetch_all()
-│       └── analyze_hot.py # 薄包装 → ingest.analyze_all()
+│       ├── analyze_hot.py # 薄包装 → ingest.analyze_all()
+│       └── seed_platforms.py # 幂等初始化 6 平台配置（新库引导）
 └── frontend/              # Vue 3 + Vite 前端
     ├── vite.config.js     # /api → :8000 代理
     └── src/
@@ -126,6 +127,9 @@ cd "C:\Users\Ma191\Desktop\hot-topics"
 
 # 数据库直接操作
 .venv\Scripts\python.exe -X utf8 manage.py dbshell
+
+# 初始化平台配置（新库/迁移后必跑）
+.venv\Scripts\python.exe manage.py seed_platforms
 
 # 创建管理员
 .venv\Scripts\python.exe manage.py createsuperuser
@@ -402,6 +406,8 @@ lark-cli im +chat-messages-list --chat-id oc_7bbd9a4b2d36314240d90c858bbab827 --
 
 ### 通用注意事项
 
+- 数据库：**PostgreSQL 18**（本地服务 127.0.0.1:5432），独立库 `hot_topics`、独立账号 `hot_topics`（`DATABASE_URL` 在 `.env`）。库/账号建好后跑 `migrate` + `seed_platforms`
+- `db.sqlite3` 是迁移前遗留文件，当前不用（未删，确认不再需要可删）
 - Python 用 `.venv\Scripts\python.exe -X utf8` 避免 GBK 编码报错
 - batch 文件必须 CRLF 换行（不是 LF）
 - `start.bat` 不嵌套 cmd /k 引号

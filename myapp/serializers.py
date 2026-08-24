@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from myapp.models import Platform, HotArticle
+from myapp.models import Platform, HotArticle, Source
 
 
 # --------- Auth Serializers ----------
@@ -78,3 +78,15 @@ class HotArticleListSerializer(serializers.ModelSerializer):
 class HotArticleDetailSerializer(HotArticleListSerializer):
     class Meta(HotArticleListSerializer.Meta):
         fields = HotArticleListSerializer.Meta.fields + ['ai_summary', 'ai_summary_type']
+
+
+# --------- Source 状态（采集状态页） ----------
+
+
+class SourceStatusSerializer(serializers.ModelSerializer):
+    platform = serializers.CharField(source='platform.slug', read_only=True)
+
+    class Meta:
+        model = Source
+        fields = ['slug', 'name', 'source_type', 'platform', 'backend_chain',
+                  'is_active', 'last_collected_at', 'last_result']

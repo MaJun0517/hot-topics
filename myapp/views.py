@@ -6,12 +6,13 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
-from myapp.models import Platform, HotArticle
+from myapp.models import Platform, HotArticle, Source
 from myapp.services import ingest
 from myapp.serializers import (
     PlatformSerializer,
     HotArticleListSerializer,
     HotArticleDetailSerializer,
+    SourceStatusSerializer,
     RegisterSerializer,
     LoginSerializer,
     UserSerializer,
@@ -113,6 +114,23 @@ def analyze_articles(request):
             {'success': False, 'message': str(e)},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def collection_status(request):
+    """采集状态聚合：源健康 + 上升话题（P3 采集状态页数据源）"""
+    sources = Source.objects.select_related('platform').filter(is_active=True).order_by('sort_order')
+    rising = ingest.detect_rising_topics(top_n=10)
+    return Response({
+        'sources': SourceStatusSerializer(sources, many=True).data,
+        'rising_topics': [
+            {'title': r['title'], 'platform': r['platform_slug'],
+             'heat': r['heat'], 'growth_ratio': r['growth_ratio'],
+             'first_seen_at': r['first_seen_at']}
+            for r in rising
+        ],
+    })
 
 
 # --------- Article / Platform 只读 API ----------

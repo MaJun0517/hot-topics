@@ -9,6 +9,7 @@ from myapp.views import (
     user_info,
     refresh_data,
     analyze_articles,
+    collection_status,
     trend_overview,
 )
 
@@ -23,6 +24,7 @@ urlpatterns = [
     path('auth/me/', user_info, name='auth-me'),
     path('refresh/', refresh_data, name='refresh-data'),
     path('analyze/', analyze_articles, name='analyze-articles'),
+    path('collection-status/', collection_status, name='collection-status'),
     path('trends/', trend_overview, name='trend-overview'),
     path('', include(router.urls)),
 ]

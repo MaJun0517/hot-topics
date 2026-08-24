@@ -2,7 +2,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 from rest_framework import status
-from myapp.models import Platform, HotArticle
+from myapp.models import Platform, HotArticle, Source
 
 
 class PlatformAPITest(TestCase):
@@ -104,3 +104,27 @@ class TrendOverviewTest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['trend_summaries'][0], '[Cross] 跨平台洞察')
         self.assertTrue(any('平台趋势' in s for s in response.data['trend_summaries']))
+
+
+class CollectionStatusTest(TestCase):
+    """采集状态端点：源健康列表 + 上升话题（P3 采集状态页数据源）"""
+
+    def setUp(self):
+        self.client = APIClient()
+        from django.contrib.auth.models import User
+        self.user = User.objects.create_user(username='t', password='p')
+        self.client.force_authenticate(user=self.user)
+        self.p = Platform.objects.create(name='微博', slug='weibo', color='#111', icon='1')
+
+    def test_collection_status_lists_sources(self):
+        Source.objects.create(
+            name='微博热搜', slug='weibo-hot', source_type=Source.SourceType.HOTLIST_PAGE,
+            platform=self.p, backend_chain=['crawl4ai', 'firecrawl'],
+            last_result={'status': 'ok', 'count': 10},
+        )
+        resp = self.client.get('/api/collection-status/')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(len(data['sources']), 1)
+        self.assertEqual(data['sources'][0]['slug'], 'weibo-hot')
+        self.assertIn('rising_topics', data)

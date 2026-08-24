@@ -28,6 +28,9 @@ env = environ.Env(
     FIRECRAWL_API_URL=(str, 'https://api.firecrawl.dev'),
     # Agent-Reach CLI（多平台读取/搜索，安装后填可执行路径）
     AGENT_REACH_CLI=(str, ''),
+    # 采集限速（每后端最小间隔秒 + 最大并发源数）
+    COLLECT_MIN_INTERVAL_SECONDS=(float, 2.0),
+    COLLECT_MAX_WORKERS=(int, 8),
     # AI 服务
     AI_LLM_ENABLED=(bool, False),
     AI_LLM_API_URL=(str, 'https://api.openai.com/v1/chat/completions'),
@@ -187,6 +190,10 @@ FIRECRAWL_API_URL = env('FIRECRAWL_API_URL')
 
 # ---- Agent-Reach CLI（多平台读取/搜索）----
 AGENT_REACH_CLI = env('AGENT_REACH_CLI')
+
+# ---- 采集限速（每后端最小间隔秒 + 最大并发源数）----
+COLLECT_MIN_INTERVAL_SECONDS = env('COLLECT_MIN_INTERVAL_SECONDS')
+COLLECT_MAX_WORKERS = env('COLLECT_MAX_WORKERS')
 
 # ---- 生产环境安全（DEBUG=False 时生效）----
 if not DEBUG:

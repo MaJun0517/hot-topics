@@ -77,3 +77,30 @@ class ArticleAPITest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['title'], '抖音热点')
         self.assertIn('platform_name', response.data)
+
+
+class TrendOverviewTest(TestCase):
+    """趋势概览：跨平台洞察按 ai_summary_type 识别并置顶"""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.p = Platform.objects.create(name='抖音', slug='douyin', color='#e94560', icon='🎵')
+        HotArticle.objects.create(
+            title='跨平台洞察载体', summary='s', source_url='https://x.com/a',
+            platform=self.p, heat_score=100, published_at='2026-06-18T10:00:00Z',
+            ai_analyzed_at='2026-06-18T10:00:00Z',
+            ai_summary='[Cross] 跨平台洞察', ai_summary_type='cross',
+        )
+        HotArticle.objects.create(
+            title='平台趋势载体', summary='s', source_url='https://x.com/b',
+            platform=self.p, heat_score=200, published_at='2026-06-18T10:00:00Z',
+            ai_analyzed_at='2026-06-18T10:00:00Z',
+            ai_summary='[抖音] 平台趋势', ai_summary_type='platform',
+        )
+
+    def test_cross_insight_pinned_to_front(self):
+        url = reverse('trend-overview')
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['trend_summaries'][0], '[Cross] 跨平台洞察')
+        self.assertTrue(any('平台趋势' in s for s in response.data['trend_summaries']))

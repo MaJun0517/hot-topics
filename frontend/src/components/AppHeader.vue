@@ -4,8 +4,6 @@
       <router-link to="/" class="logo">🔥 每日热点</router-link>
       <nav class="nav-links">
         <router-link to="/" class="nav-link">首页</router-link>
-        <router-link to="/about" class="nav-link">关于</router-link>
-        <router-link to="/contact" class="nav-link">联系</router-link>
       </nav>
       <div class="header-actions">
         <!-- 刷新按钮 -->
@@ -14,13 +12,7 @@
           @click="handleRefresh"
           :disabled="refreshing"
           :title="refreshing ? '刷新中...' : '刷新热点数据'"
-        >
-          {{ refreshing ? '⏳' : '🔄' }}
-        </button>
-        <!-- 主题切换 -->
-        <button class="theme-toggle" @click="theme.toggleTheme()" :title="theme.theme === 'light' ? '切换暗色模式' : '切换亮色模式'">
-          {{ theme.theme === 'light' ? '🌙' : '☀️' }}
-        </button>
+        >{{ refreshing ? '⏳' : '🔄' }}</button>
         <!-- 未登录：登录/注册 -->
         <template v-if="!auth.isLoggedIn">
           <button class="btn-auth" @click="showLogin = true">登录</button>
@@ -49,13 +41,11 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useThemeStore } from '../stores/theme'
 import { useAuthStore } from '../stores/auth'
 import { refreshData } from '../api'
 import LoginModal from './LoginModal.vue'
 import RegisterModal from './RegisterModal.vue'
 
-const theme = useThemeStore()
 const auth = useAuthStore()
 
 const showLogin = ref(false)
@@ -147,18 +137,6 @@ async function handleLogout() {
   opacity: 0.6;
   cursor: not-allowed;
 }
-.theme-toggle {
-  font-size: 18px;
-  padding: 4px 10px;
-  border-radius: 14px;
-  background: var(--bg-card);
-  border: none;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-.theme-toggle:hover {
-  background: var(--bg-card-hover);
-}
 .btn-auth {
   font-size: 13px;
   padding: 5px 14px;
@@ -174,13 +152,13 @@ async function handleLogout() {
   border-color: var(--text-secondary);
 }
 .btn-auth-primary {
-  background: #1a1a2e;
+  background: var(--color-accent);
   color: #fff;
-  border-color: #1a1a2e;
+  border-color: var(--color-accent);
 }
 .btn-auth-primary:hover {
-  background: #2a2a3e;
-  border-color: #2a2a3e;
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
   color: #fff;
 }
 .user-menu {
@@ -197,7 +175,7 @@ async function handleLogout() {
   font-size: 12px;
   padding: 4px 12px;
   border-radius: 14px;
-  background: #e94560;
+  background: var(--color-cyan);
   color: #fff;
   text-decoration: none;
   transition: opacity 0.2s;

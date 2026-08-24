@@ -54,7 +54,9 @@ export const authAPI = {
 // --------- Refresh API ---------
 
 export function refreshData() {
-  return api.post('/refresh/', null, { timeout: 60000 }).then(r => r.data)
+  // 刷新为长任务：抓取并发 ~20s + LLM 摘要最多 ~7 次调用(每次≤30s) + 飞书推送
+  // 前端超时需覆盖后端最坏情况，否则会提前报错而后端仍在执行
+  return api.post('/refresh/', null, { timeout: 300000 }).then(r => r.data)
 }
 
 // --------- AI APIs ---------

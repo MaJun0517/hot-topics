@@ -10,15 +10,13 @@ LLM 后端支持：OpenAI / Anthropic / DeepSeek / Ollama 等兼容 API。
 通过 .env 配置，可选启用。
 """
 
-import json
-import re
-import os
 import logging
 from typing import Any
 
 import jieba
 import jieba.analyse
 import httpx
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -45,16 +43,14 @@ STOP_WORDS = {
 }
 
 
-def _env_bool(key: str, default: bool = False) -> bool:
-    val = os.environ.get(key, str(default)).lower()
-    return val in ('1', 'true', 'yes', 'on')
+def _llm_enabled() -> bool:
+    """LLM 是否启用 — 统一从 django settings 读取（单一配置源，见 settings.AI_LLM_*）"""
+    return bool(settings.AI_LLM_ENABLED and settings.AI_LLM_API_KEY)
 
 
-# ---- LLM 配置 ----
-LLM_ENABLED = _env_bool('AI_LLM_ENABLED', False)
-LLM_API_URL = os.environ.get('AI_LLM_API_URL', 'https://api.openai.com/v1/chat/completions')
-LLM_API_KEY = os.environ.get('AI_LLM_API_KEY', '')
-LLM_MODEL = os.environ.get('AI_LLM_MODEL', 'gpt-4o-mini')
+def llm_enabled() -> bool:
+    """公开的 LLM 可用性判断，供管理命令/编排层使用"""
+    return _llm_enabled()
 
 
 # ---- jieba 关键词提取 ----
@@ -135,15 +131,15 @@ def analyze_sentiment(title: str, summary: str = '') -> str:
 
 async def _call_llm(prompt: str) -> str | None:
     """调用 LLM API 生成文本"""
-    if not LLM_ENABLED or not LLM_API_KEY:
+    if not _llm_enabled():
         return None
 
     headers = {
-        'Authorization': f'Bearer {LLM_API_KEY}',
+        'Authorization': f'Bearer {settings.AI_LLM_API_KEY}',
         'Content-Type': 'application/json',
     }
     payload = {
-        'model': LLM_MODEL,
+        'model': settings.AI_LLM_MODEL,
         'messages': [
             {
                 'role': 'system',
@@ -157,7 +153,7 @@ async def _call_llm(prompt: str) -> str | None:
 
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.post(LLM_API_URL, json=payload, headers=headers)
+            r = await client.post(settings.AI_LLM_API_URL, json=payload, headers=headers)
             if r.status_code == 200:
                 data = r.json()
                 return data['choices'][0]['message']['content'].strip()
@@ -196,7 +192,7 @@ def generate_trend_summary(
     articles: list[dict[str, Any]],
 ) -> str | None:
     """生成某个平台的热点趋势摘要（LLM）"""
-    if not articles or not LLM_ENABLED:
+    if not articles or not _llm_enabled():
         return None
 
     titles = '\n'.join(
@@ -216,7 +212,7 @@ def generate_cross_platform_insight(
     platform_articles: dict[str, list[dict[str, Any]]],
 ) -> str | None:
     """生成跨平台热点洞察（LLM）"""
-    if not platform_articles or not LLM_ENABLED:
+    if not platform_articles or not _llm_enabled():
         return None
 
     parts = []

@@ -1,16 +1,13 @@
-import os
-import subprocess
-import sys
 import django_filters
-from django.conf import settings
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets, filters, status, permissions
+from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
-from rest_framework.authtoken.models import Token
-from django_filters.rest_framework import DjangoFilterBackend
-from django.db.models import Count
+
 from myapp.models import Platform, HotArticle
+from myapp.services import ingest
 from myapp.serializers import (
     PlatformSerializer,
     HotArticleListSerializer,
@@ -22,7 +19,7 @@ from myapp.serializers import (
 
 
 class FlexiblePagination(PageNumberPagination):
-    page_size = 5
+    page_size = 10
     page_size_query_param = 'page_size'
     max_page_size = 100
 
@@ -73,105 +70,52 @@ def user_info(request):
     return Response(UserSerializer(request.user).data)
 
 
-FEISHU_USER_ID = 'ou_5f84f06d0df562e08ba82c33bc047982'
-
-
-def _push_to_feishu():
-    """生成飞书热点速报 Markdown 并通过 lark-cli 推送，返回状态字符串"""
-    from myapp.models import Platform, HotArticle
-
-    # 生成 Markdown 速报
-    lines = ['📊 每日热点速报', '']
-    for p in Platform.objects.filter(is_active=True):
-        top3 = HotArticle.objects.filter(platform=p).order_by('-heat_score')[:3]
-        if not top3:
-            continue
-        lines.append(f'**{p.name}**')
-        for a in top3:
-            if a.heat_score >= 10000:
-                h = f'{a.heat_score // 10000}w'
-            else:
-                h = str(a.heat_score)
-            lines.append(f'- [{a.title}]({a.source_url})  🔥{h}')
-        lines.append('')
-    lines.append('---')
-    lines.append('⚡ 多平台热点聚合 | 自动抓取 + AI 分析')
-    report_text = '\n'.join(lines)
-
-    # 保存到文件（方便排查）
-    report_path = os.path.join(settings.BASE_DIR, 'feishu_report.md')
-    with open(report_path, 'w', encoding='utf-8') as f:
-        f.write(report_text)
-
-    # 通过 lark-cli 发送
-    try:
-        result = subprocess.run(
-            ['lark-cli', 'im', '+messages-send',
-             '--user-id', FEISHU_USER_ID,
-             '--markdown', report_text],
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=30,
-        )
-        if result.returncode == 0:
-            return '飞书推送成功'
-        return f'飞书推送失败: {result.stderr[:200]}'
-    except FileNotFoundError:
-        return 'lark-cli 未安装，跳过飞书推送'
-    except subprocess.TimeoutExpired:
-        return '飞书推送超时'
-    except Exception as e:
-        return f'飞书推送异常: {str(e)[:200]}'
-
+# --------- 刷新 & AI 分析（进程内编排，不再 subprocess 重入 Django）---------
 
 @api_view(['POST'])
 def refresh_data(request):
-    """触发热点数据刷新（抓取 + AI 分析 + 飞书推送）"""
+    """一键刷新：抓取 → AI 分析(含 LLM) → 飞书推送"""
     try:
-        result = subprocess.run(
-            [sys.executable, 'manage.py', 'fetch_hot'],
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=120,
-        )
-        # 抓取成功后联动执行 AI 分析（不含 LLM，速度快）
-        ai_result = subprocess.run(
-            [sys.executable, 'manage.py', 'analyze_hot'],
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=120,
-        )
-        # 推送飞书速报
-        feishu_msg = _push_to_feishu()
+        result = ingest.run_refresh()
         return Response({
             'success': True,
             'message': '数据刷新 & AI 分析 & 飞书推送完成',
-            'detail': feishu_msg,
-            'stdout': result.stdout[-500:],
-            'ai_stdout': ai_result.stdout[-500:],
+            'detail': result['feishu'],
+            'fetch': result['fetch'],
+            'analyze': result['analyze'],
         })
-    except subprocess.TimeoutExpired:
-        return Response(
-            {'success': False, 'message': '刷新超时，请稍后重试'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
-    except FileNotFoundError:
-        return Response(
-            {'success': False, 'message': 'fetch_hot 命令未找到'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
     except Exception as e:
         return Response(
             {'success': False, 'message': str(e)},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+
+@api_view(['POST'])
+def analyze_articles(request):
+    """触发 AI 分析（关键词提取 + 情感分析；?llm=1 或 body.llm=true 时含 LLM 摘要）"""
+    with_llm = (
+        request.query_params.get('llm') == '1'
+        or (request.data or {}).get('llm') is True
+    )
+    try:
+        result = ingest.analyze_all(with_llm=with_llm)
+        return Response({
+            'success': True,
+            'message': 'AI 分析完成',
+            'analyzed': result['analyzed'],
+            'platforms': result['platforms'],
+            'llm_enabled': result['llm_enabled'],
+            'llm_summaries_written': result['llm_summaries_written'],
+        })
+    except Exception as e:
+        return Response(
+            {'success': False, 'message': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+# --------- Article / Platform 只读 API ----------
 
 class ArticleFilter(django_filters.FilterSet):
     platform = django_filters.CharFilter(field_name='platform__slug')
@@ -208,36 +152,7 @@ class ArticleViewSet(viewsets.ReadOnlyModelViewSet):
         return HotArticleDetailSerializer
 
 
-# --------- AI 分析 API ----------
-
-@api_view(['POST'])
-def analyze_articles(request):
-    """触发 AI 分析（关键词提取 + 情感分析）"""
-    try:
-        result = subprocess.run(
-            [sys.executable, 'manage.py', 'analyze_hot'],
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=120,
-        )
-        return Response({
-            'success': True,
-            'message': 'AI 分析完成',
-            'stdout': result.stdout[-1000:],
-        })
-    except subprocess.TimeoutExpired:
-        return Response(
-            {'success': False, 'message': 'AI 分析超时，请稍后重试'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
-    except Exception as e:
-        return Response(
-            {'success': False, 'message': str(e)},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
-
+# --------- AI 趋势概览 ----------
 
 @api_view(['GET'])
 def trend_overview(request):
@@ -270,10 +185,16 @@ def trend_overview(request):
         if summary and summary not in ai_summaries:
             ai_summaries.append(summary)
 
-    # 同时收集跨平台洞察
-    cross_platform = qs.filter(ai_summary__startswith='[Cross').order_by('-heat_score').first()
-    if cross_platform and cross_platform.ai_summary.strip() not in ai_summaries:
-        ai_summaries.insert(0, cross_platform.ai_summary.strip())
+    # 跨平台洞察置顶：优先结构化字段，兼容旧数据的前缀协议
+    # 注意：cross 摘要通常已在收集列表中，需先移除再置顶，否则守卫会阻止排序
+    cross_platform = qs.filter(ai_summary_type='cross').order_by('-heat_score').first()
+    if cross_platform is None:
+        cross_platform = qs.filter(ai_summary__startswith='[Cross').order_by('-heat_score').first()
+    if cross_platform:
+        cross_text = cross_platform.ai_summary.strip()
+        if cross_text in ai_summaries:
+            ai_summaries.remove(cross_text)
+        ai_summaries.insert(0, cross_text)
 
     return Response({
         'platform': platform_slug,

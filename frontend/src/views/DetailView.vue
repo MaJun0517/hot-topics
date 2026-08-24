@@ -231,18 +231,6 @@ onMounted(async () => {
   background: #f5f5f5;
   color: #616161;
 }
-[data-theme="dark"] .sentiment-positive {
-  background: #1b5e20;
-  color: #a5d6a7;
-}
-[data-theme="dark"] .sentiment-negative {
-  background: #b71c1c;
-  color: #ef9a9a;
-}
-[data-theme="dark"] .sentiment-neutral {
-  background: #2a2a3e;
-  color: #aaa;
-}
 .ai-summary-block {
   margin-top: 8px;
 }

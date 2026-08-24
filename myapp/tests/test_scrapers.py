@@ -1,10 +1,10 @@
 """抓取器解析逻辑单元测试（Mock HTTP 请求）"""
 from unittest.mock import patch, MagicMock
 from django.test import TestCase
-from myapp.management.commands.fetch_hot import (
-    _parse_liked_count,
-    _extract_heat_num,
-    _parse_anysearch_output,
+from myapp.services.scrapers.base import (
+    parse_liked_count,
+    extract_heat_num,
+    parse_anysearch_output,
 )
 
 
@@ -12,44 +12,44 @@ class ParseLikedCountTest(TestCase):
     """小红书 likedCount 解析"""
 
     def test_int_value(self):
-        self.assertEqual(_parse_liked_count(12345), 12345)
+        self.assertEqual(parse_liked_count(12345), 12345)
 
     def test_float_value(self):
-        self.assertEqual(_parse_liked_count(3.5), 3)
+        self.assertEqual(parse_liked_count(3.5), 3)
 
     def test_wan_string(self):
-        self.assertEqual(_parse_liked_count('4万'), 40000)
+        self.assertEqual(parse_liked_count('4万'), 40000)
 
     def test_decimal_wan(self):
-        self.assertEqual(_parse_liked_count('3.2万'), 32000)
+        self.assertEqual(parse_liked_count('3.2万'), 32000)
 
     def test_plain_string(self):
-        self.assertEqual(_parse_liked_count('999'), 999)
+        self.assertEqual(parse_liked_count('999'), 999)
 
     def test_invalid_string(self):
-        self.assertEqual(_parse_liked_count('abc'), 0)
+        self.assertEqual(parse_liked_count('abc'), 0)
 
     def test_zero(self):
-        self.assertEqual(_parse_liked_count(0), 0)
+        self.assertEqual(parse_liked_count(0), 0)
 
 
 class ExtractHeatNumTest(TestCase):
     """热度数值提取"""
 
     def test_wan_format(self):
-        self.assertEqual(_extract_heat_num('阅读量 12.5万'), 125000)
+        self.assertEqual(extract_heat_num('阅读量 12.5万'), 125000)
 
     def test_wan_with_comma(self):
-        self.assertEqual(_extract_heat_num('1,234万次播放'), 12340000)
+        self.assertEqual(extract_heat_num('1,234万次播放'), 12340000)
 
     def test_redu_format(self):
-        self.assertEqual(_extract_heat_num('52341 热度'), 52341)
+        self.assertEqual(extract_heat_num('52341 热度'), 52341)
 
     def test_no_number(self):
-        self.assertEqual(_extract_heat_num('没有数字'), 0)
+        self.assertEqual(extract_heat_num('没有数字'), 0)
 
     def test_empty_string(self):
-        self.assertEqual(_extract_heat_num(''), 0)
+        self.assertEqual(extract_heat_num(''), 0)
 
 
 class ParseAnysearchOutputTest(TestCase):
@@ -62,17 +62,17 @@ class ParseAnysearchOutputTest(TestCase):
 - 这是摘要内容
 - 更多描述 12万热度
 """
-        items = _parse_anysearch_output(text)
+        items = parse_anysearch_output(text)
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]['title'], '测试标题')
-        self.assertEqual(items[0]['url'], 'https://example.com/article')
-        self.assertGreater(items[0]['heat_score'], 0)
+        self.assertEqual(items[0].title, '测试标题')
+        self.assertEqual(items[0].url, 'https://example.com/article')
+        self.assertGreater(items[0].heat_score, 0)
 
     def test_no_url_skipped(self):
         text = """### 1. 无链接标题
 - 只有摘要没有链接
 """
-        items = _parse_anysearch_output(text)
+        items = parse_anysearch_output(text)
         self.assertEqual(len(items), 0)
 
     def test_image_filtered(self):
@@ -82,9 +82,9 @@ class ParseAnysearchOutputTest(TestCase):
 - ![图片描述](https://img.com/pic.png)
 - 文字摘要
 """
-        items = _parse_anysearch_output(text)
+        items = parse_anysearch_output(text)
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0]['title'], '带图片标题')
+        self.assertEqual(items[0].title, '带图片标题')
 
 
 class DouyinScraperTest(TestCase):
@@ -101,23 +101,36 @@ class DouyinScraperTest(TestCase):
                  'share_url': '', 'position': 2},
             ],
         }
-        with patch('myapp.management.commands.fetch_hot.SESSION.get',
+        with patch('myapp.services.scrapers.douyin.SESSION.get',
                    return_value=mock_response):
-            from myapp.management.commands.fetch_hot import _douyin
-            items = _douyin()
+            from myapp.services.scrapers.douyin import fetch
+            items = fetch()
             self.assertEqual(len(items), 2)
-            self.assertEqual(items[0]['title'], '测试热点A')
-            self.assertEqual(items[0]['heat_score'], 12345678)
-            self.assertEqual(items[1]['heat_score'], 8765432)
+            self.assertEqual(items[0].title, '测试热点A')
+            self.assertEqual(items[0].heat_score, 12345678)
+            self.assertEqual(items[1].heat_score, 8765432)
 
     def test_empty_list(self):
         mock_response = MagicMock()
         mock_response.json.return_value = {'status_code': 0, 'word_list': []}
-        with patch('myapp.management.commands.fetch_hot.SESSION.get',
+        with patch('myapp.services.scrapers.douyin.SESSION.get',
                    return_value=mock_response):
-            from myapp.management.commands.fetch_hot import _douyin
-            items = _douyin()
+            from myapp.services.scrapers.douyin import fetch
+            items = fetch()
             self.assertEqual(len(items), 0)
+
+    def test_hot_level_mapping(self):
+        """label=5 → hot_level=5（爆），不写进 summary"""
+        mock_response = MagicMock()
+        mock_response.json.return_value = {
+            'word_list': [{'word': '爆炸性热点', 'hot_value': 999, 'label': 5}],
+        }
+        with patch('myapp.services.scrapers.douyin.SESSION.get',
+                   return_value=mock_response):
+            from myapp.services.scrapers.douyin import fetch
+            items = fetch()
+            self.assertEqual(items[0].hot_level, 5)
+            self.assertNotIn('💥', items[0].summary)
 
 
 class WeiboScraperTest(TestCase):
@@ -133,13 +146,13 @@ class WeiboScraperTest(TestCase):
                 ],
             },
         }
-        with patch('myapp.management.commands.fetch_hot.SESSION.get',
+        with patch('myapp.services.scrapers.weibo.SESSION.get',
                    return_value=mock_response):
-            from myapp.management.commands.fetch_hot import _weibo
-            items = _weibo()
+            from myapp.services.scrapers.weibo import fetch
+            items = fetch()
             self.assertEqual(len(items), 1)
-            self.assertEqual(items[0]['title'], '微博热点')
-            self.assertEqual(items[0]['heat_score'], 1762102)
+            self.assertEqual(items[0].title, '微博热点')
+            self.assertEqual(items[0].heat_score, 1762102)
 
 
 class ToutiaoScraperTest(TestCase):
@@ -153,14 +166,14 @@ class ToutiaoScraperTest(TestCase):
                  'ClusterId': '7652497112878350399', 'Label': '热'},
             ],
         }
-        with patch('myapp.management.commands.fetch_hot.SESSION.get',
+        with patch('myapp.services.scrapers.toutiao.SESSION.get',
                    return_value=mock_response):
-            from myapp.management.commands.fetch_hot import _toutiao
-            items = _toutiao()
+            from myapp.services.scrapers.toutiao import fetch
+            items = fetch()
             self.assertEqual(len(items), 1)
-            self.assertEqual(items[0]['title'], '头条热点新闻')
-            self.assertEqual(items[0]['heat_score'], 23574010)
-            self.assertIn('toutiao.com/trending', items[0]['url'])
+            self.assertEqual(items[0].title, '头条热点新闻')
+            self.assertEqual(items[0].heat_score, 23574010)
+            self.assertIn('toutiao.com/trending', items[0].url)
 
 
 class XiaohongshuScraperTest(TestCase):
@@ -179,17 +192,17 @@ class XiaohongshuScraperTest(TestCase):
         ]}}</script>
         </body></html>
         """
-        with patch('myapp.management.commands.fetch_hot.SESSION.get',
+        with patch('myapp.services.scrapers.xiaohongshu.SESSION.get',
                    return_value=MagicMock(text=page_html)):
-            from myapp.management.commands.fetch_hot import _xiaohongshu
-            items = _xiaohongshu()
+            from myapp.services.scrapers.xiaohongshu import fetch
+            items = fetch()
             self.assertGreaterEqual(len(items), 1)
-            self.assertEqual(items[0]['title'], '小红书笔记标题')
-            self.assertEqual(items[0]['heat_score'], 3456)
+            self.assertEqual(items[0].title, '小红书笔记标题')
+            self.assertEqual(items[0].heat_score, 3456)
 
     def test_no_init_state(self):
-        with patch('myapp.management.commands.fetch_hot.SESSION.get',
+        with patch('myapp.services.scrapers.xiaohongshu.SESSION.get',
                    return_value=MagicMock(text='<html><body>No data</body></html>')):
-            from myapp.management.commands.fetch_hot import _xiaohongshu
-            items = _xiaohongshu()
+            from myapp.services.scrapers.xiaohongshu import fetch
+            items = fetch()
             self.assertEqual(len(items), 0)

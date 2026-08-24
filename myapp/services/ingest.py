@@ -1,0 +1,215 @@
+"""
+采集-分析-推送编排层。
+
+所有触发入口（API 视图 / 管理命令 / 定时任务）都调用这里的纯函数，
+不再通过 subprocess 重入 Django。为后续改造为后台任务/定时采集预留了清晰边界：
+  fetch_all()  → 并发采集 + 入库
+  analyze_all() → jieba 关键词/情感 + 可选 LLM 趋势摘要
+  run_refresh() → fetch → analyze(含LLM) → 飞书推送
+"""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from django.utils import timezone
+
+from myapp.models import HotArticle, Platform
+from myapp.services.ai import (
+    analyze_article,
+    generate_cross_platform_insight,
+    generate_trend_summary,
+    llm_enabled,
+)
+from myapp.services.scrapers import ScrapedItem, get_scraper
+
+# 文章级分析范围：每平台取热度 Top10
+PLATFORM_TOP_N = 10
+
+
+# ---------- 抓取 ----------
+
+def _active_platforms(platform_slug: str | None = None) -> list[Platform]:
+    if platform_slug:
+        return list(Platform.objects.filter(slug=platform_slug, is_active=True))
+    return list(Platform.objects.filter(is_active=True))
+
+
+def save_items(items: list[ScrapedItem], platform: Platform) -> tuple[int, int]:
+    """入库：按 source_url upsert + 下榜删除。
+
+    相比原先的「先清空再重建」，此方案保留仍在榜文章的 id 与 AI 分析字段，
+    只有真正下榜的文章才被清理；返回值 (created, updated) 均真实有效。
+    """
+    if not items:
+        return (0, 0)
+
+    now = timezone.now()
+    seen_urls: set[str] = set()
+    created = updated = 0
+
+    for item in items:
+        url = item.url
+        if not url or url in seen_urls:
+            continue
+        seen_urls.add(url)
+        defaults = {
+            'title': item.title[:200],
+            'summary': item.summary,
+            'heat_score': item.heat_score,
+            'hot_level': item.hot_level,
+            'published_at': item.published_at or now,
+        }
+        _, was_created = HotArticle.objects.update_or_create(
+            platform=platform, source_url=url, defaults=defaults,
+        )
+        if was_created:
+            created += 1
+        else:
+            updated += 1
+
+    # 清理本次未上榜的旧文章
+    HotArticle.objects.filter(platform=platform).exclude(source_url__in=seen_urls).delete()
+    return created, updated
+
+
+def fetch_all(platform_slug: str | None = None) -> dict:
+    """并发采集所有启用平台，返回统计结果 dict。"""
+    platforms = _active_platforms(platform_slug)
+    tasks = [(p, get_scraper(p.slug)) for p in platforms if get_scraper(p.slug)]
+
+    result: dict = {'platforms': len(tasks), 'created': 0, 'updated': 0, 'failed': [], 'skipped': []}
+    if not tasks:
+        return result
+
+    with ThreadPoolExecutor(max_workers=len(tasks)) as executor:
+        future_map = {executor.submit(scraper): p for p, scraper in tasks}
+        for future in as_completed(future_map):
+            p = future_map[future]
+            try:
+                items = future.result()
+            except Exception:
+                result['failed'].append(p.slug)
+                continue
+            if not items:
+                result['skipped'].append(p.slug)
+                continue
+            created, updated = save_items(items, p)
+            result['created'] += created
+            result['updated'] += updated
+    return result
+
+
+# ---------- AI 分析 ----------
+
+def _generate_llm_trends(platforms: list[Platform]) -> int:
+    """LLM 趋势摘要：跨平台洞察 + 各平台 Top1 摘要，写入 ai_summary 并标注类型。"""
+    if not llm_enabled():
+        return 0
+
+    written = 0
+    platform_articles: dict[str, list[dict]] = {}
+    for p in platforms:
+        articles = list(
+            HotArticle.objects.filter(platform=p)
+            .order_by('-heat_score')[:PLATFORM_TOP_N]
+            .values('title', 'heat_score')
+        )
+        if articles:
+            platform_articles[p.name] = articles
+
+    # 跨平台洞察 → 存到全局最低热度文章（避免与平台摘要冲突）
+    insight = generate_cross_platform_insight(platform_articles)
+    if insight:
+        bottom = HotArticle.objects.order_by('heat_score', 'created_at').first()
+        if bottom:
+            bottom.ai_summary = f'[Cross] {insight}'
+            bottom.ai_summary_type = 'cross'
+            bottom.save(update_fields=['ai_summary', 'ai_summary_type', 'ai_analyzed_at'])
+            written += 1
+
+    # 各平台趋势 → 存到各自最热文章的 ai_summary
+    for p in platforms:
+        articles = list(
+            HotArticle.objects.filter(platform=p)
+            .order_by('-heat_score')[:PLATFORM_TOP_N]
+            .values('title', 'heat_score')
+        )
+        if not articles:
+            continue
+        trend = generate_trend_summary(p.name, articles)
+        if trend:
+            top = HotArticle.objects.filter(platform=p).order_by('-heat_score').first()
+            if top:
+                top.ai_summary = f'[{p.name}] {trend}'
+                top.ai_summary_type = 'platform'
+                top.save(update_fields=['ai_summary', 'ai_summary_type', 'ai_analyzed_at'])
+                written += 1
+
+    return written
+
+
+def analyze_all(
+    platform_slug: str | None = None,
+    with_llm: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """对热点文章执行 AI 分析（关键词+情感，可选 LLM 趋势摘要）。"""
+    platforms = _active_platforms(platform_slug)
+    analyzed = 0
+
+    for p in platforms:
+        articles = list(
+            HotArticle.objects.filter(platform=p)
+            .order_by('-heat_score')[:PLATFORM_TOP_N]
+        )
+        if not articles:
+            continue
+
+        if dry_run:
+            for a in articles:
+                result = analyze_article(a.title, a.summary)
+                analyzed += 1
+            continue
+
+        for a in articles:
+            result = analyze_article(a.title, a.summary)
+            a.ai_keywords = result['keywords'][:8]
+            a.ai_sentiment = result['sentiment']
+            # 文章级分析先清空旧 LLM 摘要，随后由 _generate_llm_trends 重建
+            a.ai_summary = ''
+            a.ai_summary_type = ''
+            a.ai_analyzed_at = timezone.now()
+            a.save(update_fields=[
+                'ai_keywords', 'ai_sentiment', 'ai_summary',
+                'ai_summary_type', 'ai_analyzed_at',
+            ])
+            analyzed += 1
+
+    llm_written = 0
+    if with_llm and not dry_run:
+        llm_written = _generate_llm_trends(platforms)
+
+    return {
+        'analyzed': analyzed,
+        'platforms': len(platforms),
+        'llm_enabled': llm_enabled(),
+        'llm_summaries_written': llm_written,
+    }
+
+
+# ---------- 一键刷新 ----------
+
+def run_refresh() -> dict:
+    """一键刷新：抓取 → AI 分析(含 LLM) → 飞书推送。"""
+    fetch_result = fetch_all()
+    analyze_result = analyze_all(with_llm=True)
+
+    # 延迟导入避免加载 subprocess 逻辑开销
+    from myapp.services.feishu import push_report
+    feishu_msg = push_report()
+
+    return {
+        'fetch': fetch_result,
+        'analyze': analyze_result,
+        'feishu': feishu_msg,
+    }

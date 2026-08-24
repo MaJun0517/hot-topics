@@ -36,6 +36,13 @@ function tabStyle(p, isActive) {
   flex-wrap: wrap;
   justify-content: center;
   margin-bottom: 24px;
+  /* 吸顶：固定在 header 下方 */
+  position: sticky;
+  top: 56px;
+  z-index: 99;
+  background: var(--bg-primary);
+  padding: 8px 0;
+  margin-top: -8px;
 }
 .tab {
   display: flex;

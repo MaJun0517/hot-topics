@@ -1,46 +1,33 @@
-/* 亮色主题（默认） */
+/* 每日热点 — 明亮冷色主题（天蓝 × 青） */
 :root {
-  --bg-primary: #f8f9fa;
+  --bg-primary: #eef6ff;          /* 冰蓝白页面背景 */
   --bg-secondary: #ffffff;
   --bg-card: #ffffff;
-  --bg-card-hover: #f0f0f5;
+  --bg-card-hover: #e3f2ff;       /* 浅天蓝卡片 hover */
   --bg-header: #ffffff;
-  --bg-footer: #1a1a2e;
-  --text-primary: #1a1a2e;
-  --text-secondary: #666666;
-  --text-muted: #999999;
-  --border-color: #e0e0e0;
-  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.06);
-  --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.12);
-  --tab-active-bg: #1a1a2e;
+  --bg-footer: #075985;           /* 深天蓝页脚 */
+
+  --text-primary: #0b2a5b;        /* 深蓝墨正文 */
+  --text-secondary: #3d5a80;      /* 冷灰蓝次要文字 */
+  --text-muted: #7d97b5;          /* 浅冷灰蓝弱化文字 */
+  --border-color: #d3e4f5;        /* 冰蓝边框 */
+
+  --color-accent: #0ea5e9;        /* 天蓝主强调 */
+  --color-accent-strong: #0284c7; /* 深天蓝（hover / 激活） */
+  --color-cyan: #06b6d4;          /* 青色点缀 */
+
+  --shadow-card: 0 1px 4px rgba(14, 165, 233, 0.08);
+  --shadow-card-hover: 0 4px 16px rgba(14, 165, 233, 0.16);
+
+  --tab-active-bg: #0ea5e9;
   --tab-active-text: #ffffff;
   --tab-inactive-bg: #ffffff;
-  --tab-inactive-text: #666666;
-  --tab-inactive-border: #e0e0e0;
-  --header-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --tab-inactive-text: #3d5a80;
+  --tab-inactive-border: #d3e4f5;
+
+  --header-shadow: 0 1px 3px rgba(14, 165, 233, 0.10);
+
   --radius-card: 12px;
   --radius-tab: 20px;
   --transition: 0.2s ease;
-}
-
-/* 暗色主题 */
-[data-theme="dark"] {
-  --bg-primary: #0f0f1a;
-  --bg-secondary: #0f0f1a;
-  --bg-card: #1a1a2e;
-  --bg-card-hover: #22223a;
-  --bg-header: #1a1a2e;
-  --bg-footer: #0a0a14;
-  --text-primary: #e0e0e0;
-  --text-secondary: #999999;
-  --text-muted: #666666;
-  --border-color: #2a2a3e;
-  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.3);
-  --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.5);
-  --tab-active-bg: #e94560;
-  --tab-active-text: #ffffff;
-  --tab-inactive-bg: transparent;
-  --tab-inactive-text: #888888;
-  --tab-inactive-border: transparent;
-  --header-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }

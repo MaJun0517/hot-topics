@@ -100,7 +100,7 @@ async function handleLogin() {
   box-sizing: border-box;
 }
 .field input:focus {
-  border-color: #58a6ff;
+  border-color: var(--color-accent);
 }
 .error {
   color: #e94560;
@@ -110,7 +110,7 @@ async function handleLogin() {
 .btn-primary {
   width: 100%;
   padding: 11px;
-  background: #1a1a2e;
+  background: var(--color-accent);
   color: #fff;
   border: none;
   border-radius: 8px;
@@ -132,7 +132,7 @@ async function handleLogin() {
   color: var(--text-muted);
 }
 .switch a {
-  color: #58a6ff;
+  color: var(--color-accent);
   text-decoration: none;
 }
 .modal-close {

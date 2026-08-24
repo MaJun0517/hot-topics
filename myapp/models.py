@@ -37,6 +37,7 @@ class HotArticle(models.Model):
         related_name='articles', verbose_name='所属平台'
     )
     heat_score = models.IntegerField(default=0, verbose_name='热度值')
+    hot_level = models.IntegerField(default=0, blank=True, verbose_name='热度等级(0普通/3热/5爆)')
     cover_image = models.URLField(blank=True, null=True, verbose_name='封面图')
     published_at = models.DateTimeField(verbose_name='发布时间')
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='入库时间')
@@ -44,6 +45,11 @@ class HotArticle(models.Model):
     # AI 分析字段
     ai_keywords = models.JSONField(default=list, blank=True, verbose_name='AI关键词')
     ai_summary = models.TextField(blank=True, default='', verbose_name='AI摘要')
+    ai_summary_type = models.CharField(
+        max_length=20, blank=True, default='',
+        verbose_name='摘要类型(platform/cross)',
+        help_text='platform=单平台趋势摘要, cross=跨平台洞察, 空=无 LLM 摘要',
+    )
     ai_sentiment = models.CharField(max_length=10, blank=True, default='', verbose_name='情感倾向')
     ai_analyzed_at = models.DateTimeField(null=True, blank=True, verbose_name='AI分析时间')
 

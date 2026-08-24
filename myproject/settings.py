@@ -17,6 +17,10 @@ env = environ.Env(
     SECRET_KEY=(str, 'django-insecure-dev-only-change-me'),
     CORS_ORIGINS=(list, ['http://localhost:5173', 'http://127.0.0.1:5173']),
     LOG_LEVEL=(str, 'INFO'),
+    # 飞书推送目标用户
+    FEISHU_USER_ID=(str, ''),
+    # AnySearch CLI 路径（兜底抓取工具，默认 ~/.claude/skills/anysearch/...）
+    ANYSEARCH_CLI=(str, str(Path.home() / '.claude' / 'skills' / 'anysearch' / 'scripts' / 'anysearch_cli.py')),
     # AI 服务
     AI_LLM_ENABLED=(bool, False),
     AI_LLM_API_URL=(str, 'https://api.openai.com/v1/chat/completions'),
@@ -160,6 +164,12 @@ AI_LLM_ENABLED = env('AI_LLM_ENABLED')
 AI_LLM_API_URL = env('AI_LLM_API_URL')
 AI_LLM_API_KEY = env('AI_LLM_API_KEY')
 AI_LLM_MODEL = env('AI_LLM_MODEL')
+
+# ---- 飞书推送 ----
+FEISHU_USER_ID = env('FEISHU_USER_ID')
+
+# ---- AnySearch CLI（数据采集兜底）----
+ANYSEARCH_CLI = env('ANYSEARCH_CLI')
 
 # ---- 生产环境安全（DEBUG=False 时生效）----
 if not DEBUG:

@@ -138,7 +138,7 @@ async function handleRegister() {
   box-sizing: border-box;
 }
 .field input:focus {
-  border-color: #58a6ff;
+  border-color: var(--color-accent);
 }
 .error {
   color: #e94560;
@@ -148,7 +148,7 @@ async function handleRegister() {
 .btn-primary {
   width: 100%;
   padding: 11px;
-  background: #1a1a2e;
+  background: var(--color-accent);
   color: #fff;
   border: none;
   border-radius: 8px;
@@ -170,7 +170,7 @@ async function handleRegister() {
   color: var(--text-muted);
 }
 .switch a {
-  color: #58a6ff;
+  color: var(--color-accent);
   text-decoration: none;
 }
 .modal-close {

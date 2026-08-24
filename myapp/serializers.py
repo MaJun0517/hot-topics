@@ -69,7 +69,7 @@ class HotArticleListSerializer(serializers.ModelSerializer):
             'id', 'title', 'summary', 'source_url',
             'platform', 'platform_name', 'platform_slug',
             'platform_color', 'platform_icon',
-            'heat_score', 'cover_image', 'published_at', 'created_at',
+            'heat_score', 'hot_level', 'cover_image', 'published_at', 'created_at',
             # AI 分析
             'ai_keywords', 'ai_sentiment', 'ai_analyzed_at',
         ]
@@ -77,4 +77,4 @@ class HotArticleListSerializer(serializers.ModelSerializer):
 
 class HotArticleDetailSerializer(HotArticleListSerializer):
     class Meta(HotArticleListSerializer.Meta):
-        fields = HotArticleListSerializer.Meta.fields + ['ai_summary']
+        fields = HotArticleListSerializer.Meta.fields + ['ai_summary', 'ai_summary_type']

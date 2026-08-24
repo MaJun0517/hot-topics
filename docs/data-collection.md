@@ -6,12 +6,13 @@
 
 ```
 collectors/
-├── base.py           # CollectedItem 统一数据类 + BaseBackend 基类 + 限速/重试工具
-├── crawl4ai.py       # 热榜页抓取主后端（Crawl4AI）
-├── firecrawl.py      # 热榜页兜底后端（Firecrawl）
-├── agent_reach.py    # 平台级扩平台（B站/油管）
-├── anysearch.py      # 关键词检索兜底（AnySearch）
-└── hotlist_parsers.py # 热榜页通用解析工具
+├── base.py            # CollectedItem 统一数据类 + BaseBackend 基类 + 限速/重试工具
+├── public_api.py      # 通用公开 JSON API 后端（配置驱动，主后端）
+├── crawl4ai.py        # 热榜页渲染后端（Crawl4AI，复用 11237 容器，0.9.x 适配）
+├── firecrawl.py       # 热榜页云端兜底（Firecrawl，需 API key）
+├── agent_reach.py     # 平台级扩平台（B站/油管）——暂缓：1.5.0 无 read 命令，需改直连底层工具
+├── anysearch.py       # 关键词检索兜底（AnySearch）——默认源已停用（数据质量差）
+└── hotlist_parsers.py # 热榜页解析器（百度真实结构 / 通用 ranked 解析）
 ```
 
 - 后端池 `BACKEND_REGISTRY`（name → 后端类）在 `collectors/__init__.py`
@@ -21,19 +22,19 @@ collectors/
 
 ## 数据源
 
-默认源由 `manage.py seed_sources` 初始化（幂等）：
+默认源由 `manage.py seed_sources` 初始化（幂等）。**验证后（2026-08-24）当前可用 3 源，其余暂缓停用**：
 
-| 源 | Slug | 数据源 | 后端链 | 可靠性 |
-|------|------|--------|--------|--------|
-| 微博热搜 | weibo-hot | s.weibo.com/top/summary | Crawl4AI → Firecrawl | ⚠️ 页面结构依赖解析器 |
-| 百度热搜 | baidu-hot | top.baidu.com/board?tab=realtime | Crawl4AI → Firecrawl | ⚠️ 页面结构依赖解析器 |
-| 头条热榜 | toutiao-hot | toutiao.com/trending | Crawl4AI → Firecrawl | ⚠️ 页面结构依赖解析器 |
-| 知乎热榜 | zhihu-hot | zhihu.com/hot | Crawl4AI → Firecrawl | ⚠️ 页面结构依赖解析器 |
-| B站热门 | bilibili-hot | Agent-Reach 平台采集 | agent_reach | ✅ |
-| 油管热门 | youtube-hot | Agent-Reach 平台采集 | agent_reach | ❌ 数据质量不稳定（历史 AnySearch 回退，返回工具链接非真实视频） |
-| 关键词兜底 | keyword-fallback | AnySearch 关键词检索（query=今日热点） | anysearch | ⚠️ 仅作兜底 |
+| 源 | Slug | 数据源 | 后端链 | 状态 |
+|------|------|--------|--------|------|
+| 微博热搜 | weibo-hot | `weibo.com/ajax/side/hotSearch`（公开 JSON API，需 Referer 头） | `public_api` | ✅ 可用 |
+| B站热门 | bilibili-hot | `api.bilibili.com/x/web-interface/ranking/v2`（公开 JSON API） | `public_api` | ✅ 可用 |
+| 百度热搜 | baidu-hot | `top.baidu.com/board?tab=realtime`（Crawl4AI 渲染） | `crawl4ai` → `firecrawl` | ✅ 可用（真实解析器） |
+| 知乎热榜 | zhihu-hot | zhihu.com/hot | `crawl4ai` → `firecrawl` | ⏸ 暂缓：API 401 + headless 500（候选聚合站 rebang.today） |
+| 头条热榜 | toutiao-hot | toutiao.com/trending（404，无公开 URL） | `crawl4ai` → `firecrawl` | ⏸ 暂缓停用 |
+| 油管热门 | youtube-hot | agent-reach（1.5.0 无 read 命令） | `agent_reach` | ⏸ 暂缓：后端需改直连 yt-dlp；且 youtube.com 网络受限 |
+| 关键词兜底 | keyword-fallback | AnySearch `query=今日热点` | `anysearch` | ⏸ 已停用：数据质量差（返回通用搜索页，非真实热点） |
 
-> 旧平台（抖音/小红书/央视）在既有库中可能仍存在，`seed_platforms` 不删除；如需停用可在验证阶段手动 `is_active=False`。
+> 旧平台（抖音/小红书/央视）在既有库中仍存在且 `is_active=True`（不再抓取）；如需可手动停用。已知限制与决策见 [fix-history.md](fix-history.md)「2026-08-24 P1 采集层验证发现」。
 
 ## 关键实现细节
 
@@ -45,8 +46,8 @@ collectors/
 
 ## 各后端注意事项
 
-**Crawl4AI**：热榜页主后端，抓取 HTML 后经 `hotlist_parsers` 解析。
-**Firecrawl**：热榜页兜底后端，Crawl4AI 失败/空结果时启用。
-**Agent-Reach**：平台级扩平台采集（B站/油管），返回平台热门内容。
-**AnySearch**：关键词检索兜底（`keyword-fallback` 源，`query="今日热点"`）。
-**油管**：数据质量不稳定（历史 AnySearch 回退，返回趋势工具链接非真实热门视频）。
+**public_api**：通用公开 JSON API 后端，`source.params` 配 `url`/`headers`/`item_key`/`title_key`/`heat_key`/`url_key`/`url_template`（`{title}` 截断 40 字符再编码）。微博/B站主后端。
+**Crawl4AI**：热榜页渲染后端，复用招投标系统的 Docker 容器（宿主 `11237`，`CRAWL4AI_URL=http://localhost:11237` + `CRAWL4AI_TOKEN`）；0.9.x 契约（`urls` 数组 + Bearer token + `markdown.raw_markdown`）。未配置时退化为直连 HTML。百度走 `parse_baidu_hotlist`（真实结构解析器：`[N ![img]]` 排名行 + 独立整数热度行 + `[标题](链接)`）。
+**Firecrawl**：热榜页云端兜底（`/v1/scrape`，需 `FIRECRAWL_API_KEY`）。
+**Agent-Reach**：暂缓 —— 1.5.0 CLI 无 `read` 命令（配置/诊断/skill 管理器），需改为直连底层工具（B站 `ranking/v2` 已被 public_api 覆盖、油管 yt-dlp、RSS feedparser）。
+**AnySearch**：关键词检索兜底，`keyword-fallback` 源默认停用（数据质量差）。

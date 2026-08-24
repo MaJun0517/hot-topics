@@ -1,6 +1,6 @@
 # 🔥 每日热点聚合平台
 
-> 一键聚合微博、百度、头条、知乎、B站、油管、RSS 与兜底 8 类平台实时热点，AI 关键词提取 + 情感分析 + LLM 趋势解读，支持排行榜/信息流双模式展示与飞书一键推送。
+> 多平台热点聚合平台：后端池多通道采集（当前可用微博/百度/B站），AI 关键词提取 + 情感分析 + LLM 趋势解读，排行榜/信息流双模式展示，飞书一键推送。AI 工作台（对话式助手）规划中。
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python)
 ![Django](https://img.shields.io/badge/Django-6.0-092E20?logo=django)
@@ -14,10 +14,10 @@
 
 | 特性 | 说明 |
 |------|------|
-| 🎯 **多后端采集** | Crawl4AI/Firecrawl 渲染热榜页 + Agent-Reach/AnySearch 扩平台，后端池化可扩展 |
-| ⚡ **并发抓取** | `ThreadPoolExecutor` 8 平台并行抓取，5-10 秒完成全部刷新 |
+| 🎯 **多后端采集** | `public_api`（公开 JSON API）+ Crawl4AI/Firecrawl 渲染 + Agent-Reach/AnySearch，后端池化可扩展（`Source` 配置驱动） |
+| ⚡ **并发抓取** | `ThreadPoolExecutor` 源级并行抓取，upsert + 下榜删除 + 热度快照 |
 | 🤖 **AI 分析** | jieba TF-IDF 关键词提取 + 词典情感分析 + DeepSeek LLM 趋势摘要 |
-| 🎨 **双模式展示** | 有热度值的平台（微博/百度/头条/知乎）→ 排行榜；无热度值的平台 → 信息流卡片 |
+| 🎨 **双模式展示** | 有热度值的平台（微博/百度/B站）→ 排行榜；无热度值的平台 → 信息流卡片 |
 | 📊 **AI 趋势面板** | 右侧栏展示：关键词云、情感分布柱状图、LLM 跨平台洞察 |
 | 🔐 **Token 认证** | 注册/登录/退出完整认证体系，Axios 拦截器自动携带 Token |
 | 🐳 **Docker 部署** | 多阶段构建，PostgreSQL + Gunicorn 生产就绪 |
@@ -43,6 +43,7 @@ pip install -r requirements.txt
 cp .env.example .env        # 编辑 .env：DATABASE_URL / SECRET_KEY / AI_LLM_* / FEISHU_USER_ID
 python manage.py migrate
 python manage.py seed_platforms
+python manage.py seed_sources
 python manage.py runserver  # :8000
 
 # 3. 前端（新终端）
@@ -78,7 +79,7 @@ docker compose up -d                 # 生产模式
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/api/platforms/` | 平台列表（含 display_type） |
-| GET | `/api/articles/?platform=douyin` | 按平台筛选文章 |
+| GET | `/api/articles/?platform=weibo` | 按平台筛选文章 |
 | GET | `/api/articles/?q=关键词` | 标题/摘要搜索 |
 | GET | `/api/articles/:id/` | 文章详情（含 AI 分析字段） |
 | GET | `/api/trends/` | AI 趋势概览（关键词云+情感分布+LLM摘要） |
@@ -97,7 +98,7 @@ docker compose up -d                 # 生产模式
 │   ├── models.py             # Platform + HotArticle（含 hot_level / ai_summary_type）
 │   ├── views.py              # DRF 端点 + 刷新/AI 编排 + 趋势概览
 │   ├── services/
-│   │   ├── collectors/       # 采集后端池（agent_reach/anysearch/crawl4ai/firecrawl + run_source 路由）
+│   │   ├── collectors/       # 采集后端池（public_api/crawl4ai/firecrawl/agent_reach/anysearch + run_source 路由）
 │   │   ├── ingest.py         # 编排层（进程内，无 subprocess 重入）
 │   │   ├── feishu.py         # 飞书推送
 │   │   └── ai.py             # jieba + 情感 + LLM

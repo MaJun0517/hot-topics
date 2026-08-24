@@ -15,7 +15,8 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 - **端口**：前端 **5175**（不是 5173，与其它项目冲突）、后端 8000
 - **数据库**：PostgreSQL 18，独立库/账号 `hot_topics`，`DATABASE_URL` 在 `.env`（未入库）
 - **配置**：一律走 `.env`（SECRET_KEY / DATABASE_URL / AI_LLM_* / FEISHU_USER_ID / CORS_ORIGINS），源码无硬编码凭据
-- **采集**：`myapp/services/collectors/` 后端池（agent_reach / anysearch / crawl4ai / firecrawl）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入
+- **采集**：`myapp/services/collectors/` 后端池（public_api / crawl4ai / firecrawl / agent_reach / anysearch）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入
+- **当前可用源**（seed_sources 默认）：微博/B站走 `public_api`（公开 JSON API），百度走 `crawl4ai`（容器渲染 + 真实解析器）；知乎/头条/油管/关键词兜底**暂缓停用**（被反爬 / 无公开源 / 网络受限，见 fix-history）
 - **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all`/`analyze_all`），**无 subprocess 重入 Django**；API/命令/未来定时任务共用
 - **入库**：`save_items` 按 `(platform, source_url)` **upsert + 下榜删除**，保留文章 id 与 AI 分析字段
 - **结构化字段**：`hot_level`(0/3/5) 与 `ai_summary_type`(platform/cross) 取代 emoji 字符串匹配与 `[Cross]` 前缀协议
@@ -28,7 +29,7 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 .venv\Scripts\python.exe manage.py analyze_hot [--all] [--platform slug]  # AI 分析（--all 含 LLM）
 .venv\Scripts\python.exe manage.py seed_platforms                      # 初始化平台（幂等）
 .venv\Scripts\python.exe manage.py seed_sources                        # 初始化默认源（幂等）
-.venv\Scripts\python.exe manage.py test myapp.tests                    # 58 个测试
+.venv\Scripts\python.exe manage.py test myapp.tests                    # 66 个测试
 .venv\Scripts\python.exe -X utf8 manage.py shell                       # -X utf8 防 GBK 报错
 ```
 
@@ -47,7 +48,8 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 ## 注意事项
 
 - 环境：Django 6.0.6 + Python 3.13.7 + PostgreSQL 18
-- 油管数据质量不稳定（AnySearch 回退，返回工具链接非真实视频）
+- 油管/知乎/头条/关键词兜底源暂缓停用（youtube.com 网络受限、知乎 API/渲染被挡、头条无公开 URL、AnySearch 兜底数据垃圾）
+- Crawl4AI 复用招投标系统的 Docker 容器（宿主 11237，带 token）；`.env` 需配 `CRAWL4AI_URL=http://localhost:11237` + `CRAWL4AI_TOKEN`、`FIRECRAWL_API_KEY`、`ANYSEARCH_API_KEY`（见 .env.example）
 - 飞书 Markdown 转 post 格式，不支持表格
 - Windows 编码：用 `.venv\Scripts\python.exe -X utf8`；batch 文件必须 CRLF
 - 常用命令与测试详参 [docs/development.md](docs/development.md)

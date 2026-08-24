@@ -63,7 +63,7 @@ cd frontend && npm run dev                                    # 前端（端口 
 ## 测试 & 代码检查
 
 ```bash
-# 全部测试（58 个：模型 / API / 采集后端 / 编排 upsert）
+# 全部测试（66 个：模型 / API / 采集后端池 / 热榜解析 / 编排 upsert / 上升话题 / 源驱动 fetch）
 .venv\Scripts\python.exe manage.py test myapp.tests
 
 # 单个测试类（如解析 likedCount 的"万"格式）

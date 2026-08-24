@@ -8,11 +8,13 @@ from __future__ import annotations
 from myapp.services.collectors.base import BaseBackend, CollectedItem
 from myapp.services.collectors.anysearch import AnySearchBackend
 from myapp.services.collectors.crawl4ai import Crawl4AIBackend
+from myapp.services.collectors.firecrawl import FirecrawlBackend
 from myapp.models import Source
 
 BACKEND_REGISTRY: dict[str, type[BaseBackend]] = {
     'anysearch': AnySearchBackend,
     'crawl4ai': Crawl4AIBackend,
+    'firecrawl': FirecrawlBackend,
 }
 
 

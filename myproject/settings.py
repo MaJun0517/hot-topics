@@ -23,6 +23,9 @@ env = environ.Env(
     ANYSEARCH_CLI=(str, str(Path.home() / '.claude' / 'skills' / 'anysearch' / 'scripts' / 'anysearch_cli.py')),
     # Crawl4AI 自托管渲染服务（空 = 退化为直连 HTML）
     CRAWL4AI_URL=(str, ''),
+    # Firecrawl 云抓取（兜底）
+    FIRECRAWL_API_KEY=(str, ''),
+    FIRECRAWL_API_URL=(str, 'https://api.firecrawl.dev'),
     # AI 服务
     AI_LLM_ENABLED=(bool, False),
     AI_LLM_API_URL=(str, 'https://api.openai.com/v1/chat/completions'),
@@ -175,6 +178,10 @@ ANYSEARCH_CLI = env('ANYSEARCH_CLI')
 
 # ---- Crawl4AI 自托管渲染服务（空 = 退化为直连 HTML）----
 CRAWL4AI_URL = env('CRAWL4AI_URL')
+
+# ---- Firecrawl 云抓取（兜底）----
+FIRECRAWL_API_KEY = env('FIRECRAWL_API_KEY')
+FIRECRAWL_API_URL = env('FIRECRAWL_API_URL')
 
 # ---- 生产环境安全（DEBUG=False 时生效）----
 if not DEBUG:

@@ -84,3 +84,18 @@ def retry_with_backoff(fn, attempts: int = 3, base_delay: float = 1.0):
             if i == attempts - 1:
                 raise
             time.sleep(base_delay * (2 ** i))
+
+
+# ---- 后端基类 ----
+
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from myapp.models import Source
+
+
+class BaseBackend:
+    """后端基类。子类实现 `fetch(source) -> list[CollectedItem]`。"""
+    name = 'base'
+
+    def fetch(self, source: 'Source') -> list[CollectedItem]:
+        raise NotImplementedError

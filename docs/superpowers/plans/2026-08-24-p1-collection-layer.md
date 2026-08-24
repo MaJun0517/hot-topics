@@ -205,7 +205,7 @@ def retry_with_backoff(fn, attempts: int = 3, base_delay: float = 1.0):
 - [ ] **Step 4: 运行确认通过**
 
 Run: `.venv\Scripts\python.exe manage.py test myapp.tests.test_collectors_base -v 2`
-Expected: PASS（7 tests）
+Expected: PASS（10 tests —— 测试代码块含 CollectedItemTest 1 + ParseLikedCountTest 4 + ExtractHeatNumTest 3 + RetryWithBackoffTest 2）
 
 - [ ] **Step 5: 提交**
 

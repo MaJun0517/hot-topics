@@ -52,6 +52,7 @@ class HotArticle(models.Model):
     )
     ai_sentiment = models.CharField(max_length=10, blank=True, default='', verbose_name='情感倾向')
     ai_analyzed_at = models.DateTimeField(null=True, blank=True, verbose_name='AI分析时间')
+    first_seen_at = models.DateTimeField(null=True, blank=True, verbose_name='首次上榜时间')
 
     class Meta:
         ordering = ['-heat_score', '-created_at']
@@ -63,3 +64,60 @@ class HotArticle(models.Model):
 
     def __str__(self):
         return self.title[:50]
+
+
+class Source(models.Model):
+    class SourceType(models.TextChoices):
+        HOTLIST_PAGE = 'hotlist_page', '热榜页'
+        AGENT_REACH = 'agent_reach', 'Agent-Reach 平台'
+        KEYWORD_SEARCH = 'keyword_search', '关键词检索'
+        RSS = 'rss', 'RSS'
+
+    name = models.CharField(max_length=100, verbose_name='源名称')
+    slug = models.SlugField(unique=True, verbose_name='URL标识')
+    source_type = models.CharField(
+        max_length=20, choices=SourceType.choices, verbose_name='源类型',
+    )
+    platform = models.ForeignKey(
+        Platform, on_delete=models.CASCADE, related_name='sources', verbose_name='展示平台',
+    )
+    params = models.JSONField(default=dict, blank=True, verbose_name='参数')
+    backend_chain = models.JSONField(default=list, blank=True, verbose_name='后端链优先级')
+    is_active = models.BooleanField(default=True, verbose_name='启用')
+    sort_order = models.IntegerField(default=0, verbose_name='排序')
+    interval_minutes = models.IntegerField(
+        default=0, verbose_name='周期间隔(分钟)',
+        help_text='周期任务间隔，预留字段，首版不启用（0=仅手动）',
+    )
+    last_collected_at = models.DateTimeField(null=True, blank=True, verbose_name='上次采集时间')
+    last_result = models.JSONField(default=dict, blank=True, verbose_name='上次采集结果')
+
+    class Meta:
+        ordering = ['sort_order', 'id']
+        verbose_name = '数据源'
+        verbose_name_plural = '数据源'
+
+    def __str__(self):
+        return self.name
+
+
+class HeatSnapshot(models.Model):
+    article = models.ForeignKey(
+        HotArticle, on_delete=models.CASCADE, related_name='heat_snapshots',
+        verbose_name='热点文章',
+    )
+    heat = models.IntegerField(default=0, verbose_name='热度值')
+    captured_at = models.DateTimeField(verbose_name='采样时间')
+
+    class Meta:
+        ordering = ['captured_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['article', 'captured_at'], name='uniq_article_captured_at',
+            ),
+        ]
+        verbose_name = '热度快照'
+        verbose_name_plural = '热度快照'
+
+    def __str__(self):
+        return f'{self.article_id}@{self.captured_at}'

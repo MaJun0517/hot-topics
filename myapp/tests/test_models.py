@@ -57,3 +57,44 @@ class HotArticleModelTest(TestCase):
         articles = list(HotArticle.objects.all())
         self.assertEqual(articles[0].heat_score, 900)
         self.assertEqual(articles[1].heat_score, 500)
+
+
+from django.db import IntegrityError
+from myapp.models import Source, HeatSnapshot
+
+
+class SourceModelTest(TestCase):
+    def setUp(self):
+        from myapp.models import Platform
+        self.p = Platform.objects.create(name='微博', slug='weibo', color='#111', icon='1')
+
+    def test_create_hotlist_source(self):
+        s = Source.objects.create(
+            name='微博热搜', slug='weibo-hot',
+            source_type=Source.SourceType.HOTLIST_PAGE,
+            platform=self.p,
+            params={'url': 'https://s.weibo.com/top/summary'},
+            backend_chain=['crawl4ai', 'firecrawl'],
+        )
+        self.assertEqual(s.source_type, 'hotlist_page')
+        self.assertEqual(s.backend_chain, ['crawl4ai', 'firecrawl'])
+        self.assertTrue(s.is_active)
+        self.assertEqual(s.interval_minutes, 0)
+
+
+class HeatSnapshotTest(TestCase):
+    def setUp(self):
+        from myapp.models import Platform, HotArticle
+        self.p = Platform.objects.create(name='微博', slug='weibo', color='#111', icon='1')
+        self.a = HotArticle.objects.create(
+            title='话题', summary='s', source_url='https://x.com/1',
+            platform=self.p, heat_score=100, published_at='2026-06-18T10:00:00Z',
+        )
+
+    def test_unique_article_captured(self):
+        HeatSnapshot.objects.create(article=self.a, heat=100, captured_at='2026-06-18T12:00:00Z')
+        with self.assertRaises(IntegrityError):
+            HeatSnapshot.objects.create(article=self.a, heat=200, captured_at='2026-06-18T12:00:00Z')
+
+    def test_first_seen_default(self):
+        self.assertIsNone(self.a.first_seen_at)

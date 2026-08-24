@@ -659,7 +659,8 @@ def anysearch_fallback(
 def parse_anysearch_output(text: str) -> list[CollectedItem]:
     """解析 AnySearch Markdown 输出。"""
     items: list[CollectedItem] = []
-    blocks = re.split(r'\n###\s+\d+\.\s*', text)
+    # (?:\n|^) 兼容结果块位于文本开头（无前导换行）的情况 —— 计划原始代码只匹配 \n，已被实现修正
+    blocks = re.split(r'(?:\n|^)###\s+\d+\.\s*', text)
     for block in blocks:
         if not block.strip() or block.strip().startswith('##'):
             continue
@@ -710,7 +711,7 @@ BACKEND_REGISTRY['anysearch'] = AnySearchBackend
 - [ ] **Step 4: 运行确认通过**
 
 Run: `.venv\Scripts\python.exe manage.py test myapp.tests.test_collectors_anysearch -v 2`
-Expected: PASS（3 tests）
+Expected: PASS（4 tests —— ParseAnysearchOutputTest 2 + AnySearchBackendTest 2）
 
 - [ ] **Step 5: 提交**
 

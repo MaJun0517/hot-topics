@@ -15,7 +15,7 @@ env = environ.Env(
     ALLOWED_HOSTS=(list, ['localhost', '127.0.0.1']),
     DATABASE_URL=(str, f'sqlite:///{BASE_DIR / "db.sqlite3"}'),
     SECRET_KEY=(str, 'django-insecure-dev-only-change-me'),
-    CORS_ORIGINS=(list, ['http://localhost:5173', 'http://127.0.0.1:5173']),
+    CORS_ORIGINS=(list, ['http://localhost:5175', 'http://127.0.0.1:5175']),
     LOG_LEVEL=(str, 'INFO'),
     # 飞书推送目标用户
     FEISHU_USER_ID=(str, ''),

@@ -86,7 +86,7 @@ npm install
 npm run dev
 
 # 4. 访问
-# 前端: http://localhost:5173
+# 前端: http://localhost:5175
 # 后台: http://localhost:8000/admin
 ```
 

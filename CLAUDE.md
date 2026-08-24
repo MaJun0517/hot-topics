@@ -16,10 +16,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 start.bat
 ```
 
-自动启动 Django (0.0.0.0:8000) 和 Vue (0.0.0.0:5173)。首次运行会自动安装依赖、执行 migrate。
+自动启动 Django (0.0.0.0:8000) 和 Vue (0.0.0.0:5175)。首次运行会自动安装依赖、执行 migrate。
 
 启动后访问：
-- 前端：http://localhost:5173
+- 前端：http://localhost:5175
 - API：http://localhost:8000/api/
 - 管理后台：http://localhost:8000/admin/
 
@@ -34,7 +34,7 @@ hot-topics/
 ├── manage.py              # Django 入口
 ├── myproject/             # Django 项目配置
 │   ├── settings.py        # 数据库、CORS、DRF、日志、AI 配置
-│   └── urls.py            # 根路由（/ → 5173, /admin/, /api/）
+│   └── urls.py            # 根路由（/ → 5175, /admin/, /api/）
 ├── myapp/                 # Django 应用
 │   ├── models.py          # Platform + HotArticle 模型
 │   ├── views.py           # API 端点（认证、刷新/AI 分析编排、趋势概览）

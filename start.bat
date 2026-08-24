@@ -42,15 +42,15 @@ echo   [1/2] 启动后端 Django (端口 8000)...
 cd /d "%~dp0"
 start "Django API" .venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000
 
-echo   [2/2] 启动前端 Vue (端口 5173)...
+echo   [2/2] 启动前端 Vue (端口 5175)...
 cd /d "%~dp0frontend"
-start "Vue Frontend" npm run dev -- --host 0.0.0.0 --port 5173
+start "Vue Frontend" npm run dev -- --host 0.0.0.0 --port 5175
 
 echo.
 echo   ================================
 echo   ✅ 启动完成! 浏览器访问:
 echo.
-echo       http://localhost:5173
+echo       http://localhost:5175
 echo.
 echo   后端 API:  http://localhost:8000/api
 echo   后台管理:  http://localhost:8000/admin
@@ -58,4 +58,4 @@ echo   ================================
 echo.
 
 timeout /t 5 >nul
-start http://localhost:5173
+start http://localhost:5175

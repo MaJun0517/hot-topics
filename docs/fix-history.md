@@ -28,6 +28,20 @@
 | dev 库混入历次会话测试残留 | qctest/qctest2/qcerr 平台、`errsrc` 源（chain `['_boom']`）、旧抖音文章 | 已清理（源/平台/文章/快照级联删除） |
 | 当前激活源全部停用/暂缓 | 热榜页无可行方案、agent-reach 后端待改写、兜底垃圾 | 微博/百度/知乎/头条/关键词兜底已停用；B站/油管仅剩激活但后端待改写 → 采集层暂不产数据，等待源方案确定 |
 
+## 2026-08-24 数据源打通（public_api 后端）
+
+| 问题 | 根因 | 修复/状态 |
+|------|------|-----------|
+| 四工具后端池对中文热榜页面力不从心 | 微博/知乎 headless 被反爬、头条无公开 URL、百度需真实解析器 | **新增配置驱动的 `public_api` 后端**：一个后端吃所有公开 JSON 热榜 API（`source.params` 配 url/item_key/title_key/heat_key/url_template） |
+| 微博热搜取不到 | `weibo.com/ajax/side/hotSearch` 需 `Referer` 头否则 403 | source params 加 `headers: {Referer: weibo.com}` |
+| 百度热搜拿不到 | Crawl4AI 渲染成功但通用 `N. 标题 热度` 解析器不匹配真实结构 | 写真实解析器：`[N ![]]` 排名行 + 独立整数热度行 + `[标题](链接)`（置顶项跳过，尾部 热/新 标签剥离） |
+| 超长 URL 撑爆 `source_url`（varchar 200） | 微博搜索链接 quote 长标题后编码超长 | `source_url` 放宽到 500 + `public_api` 的 `{title}` 截断 40 字符 |
+| 油管/YouTube 不可用 | 网络访问 youtube.com 超时（被墙） | 暂缓（需代理） |
+| RSS 源不可达 | 36kr/cnbeta 等源在本网络取不到 | 暂缓（换可达源再做） |
+| 知乎热榜 | API 401 + headless 500 | 暂缓（候选：聚合站 rebang.today 已验可渲染） |
+
+**已打通（真实数据）**：微博热搜 51 条、B站热门 100 条、百度热搜 50 条 —— 经 `public_api`/`crawl4ai` 后端 + 入库 + 热度快照，`fetch_hot` 一键刷新稳定（upsert 幂等）。AnySearch/Firecrawl key 已配入 `.env`（云兜底可用，未入库）。
+
 ## 2026-06-29 修复
 
 | 问题 | 根因 | 修复 |

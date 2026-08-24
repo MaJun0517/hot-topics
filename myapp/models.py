@@ -31,7 +31,7 @@ class Platform(models.Model):
 class HotArticle(models.Model):
     title = models.CharField(max_length=200, verbose_name='标题')
     summary = models.TextField(verbose_name='摘要')
-    source_url = models.URLField(verbose_name='原文链接')
+    source_url = models.URLField(max_length=500, verbose_name='原文链接')
     platform = models.ForeignKey(
         Platform, on_delete=models.CASCADE,
         related_name='articles', verbose_name='所属平台'

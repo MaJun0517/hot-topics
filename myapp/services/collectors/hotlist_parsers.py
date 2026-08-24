@@ -65,11 +65,43 @@ def parse_weibo_hotlist(md: str) -> list[CollectedItem]:
     )
 
 
+_BAIDU_RANK_RE = re.compile(r'^\s*\[\s*(\d{1,3})\s+!\[')
+_BAIDU_TITLE_RE = re.compile(r'^\[(.*?)\]\((https?://[^)]+)\)\s*$')
+
+
 def parse_baidu_hotlist(md: str) -> list[CollectedItem]:
-    return _build_items(
-        iter_ranked_rows(md),
-        lambda t: f'https://www.baidu.com/s?wd={quote(t)}',
-    )
+    """解析百度热搜渲染后的 markdown（Crawl4AI 输出）。
+
+    结构（每项）：`[ N  ![](...) ]` 排名行 → 独立整数行 = 热度 →
+    `[ 标题  热/新 ](搜索链接)`。置顶项（无排名号）跳过。
+    """
+    items: list[CollectedItem] = []
+    lines = md.splitlines()
+    n = len(lines)
+    i = 0
+    while i < n:
+        m = _BAIDU_RANK_RE.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        heat = 0
+        title = ''
+        url = ''
+        j = i + 1
+        while j < n and not _BAIDU_RANK_RE.match(lines[j]):
+            s = lines[j].strip()
+            if not title:
+                tm = _BAIDU_TITLE_RE.match(s)
+                if tm:
+                    title = re.sub(r'\s+(热|新|荐|爆)\s*$', '', tm.group(1)).strip()
+                    url = tm.group(2)
+            if not heat and s.isdigit():
+                heat = int(s)
+            j += 1
+        if title and url:
+            items.append(CollectedItem(title=title[:200], url=url, heat_score=heat))
+        i = j
+    return items
 
 
 def parse_toutiao_hotlist(md: str) -> list[CollectedItem]:

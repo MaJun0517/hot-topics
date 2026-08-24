@@ -71,7 +71,8 @@ def fetch_public_api(source, timeout: int = 20) -> list[CollectedItem]:
         title = str(title)[:200]
         heat = int(_get_path(it, params.get('heat_key', 'heat')) or 0)
         if url_template:
-            item_url = url_template.replace('{title}', quote(title))
+            # {title} 截断到 40 字符再编码，避免搜索链接超长
+            item_url = url_template.replace('{title}', quote(title[:40]))
             if '{id}' in url_template:
                 item_url = url_template.replace('{id}', str(_get_path(it, url_key) or ''))
         else:

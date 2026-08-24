@@ -117,10 +117,23 @@ def _generate_llm_trends(platforms: list[Platform]) -> int:
         if articles:
             platform_articles[p.name] = articles
 
-    # 跨平台洞察 → 存到全局最低热度文章（避免与平台摘要冲突）
+    # 跨平台洞察 → 存到「非任一平台 Top1」的最低热度文章。
+    # 若存全局最低热度文章，且该文章恰好是某平台唯一一篇（=该平台 Top1），
+    # 后续平台摘要会覆盖它，导致跨平台洞察丢失。
     insight = generate_cross_platform_insight(platform_articles)
     if insight:
-        bottom = HotArticle.objects.order_by('heat_score', 'created_at').first()
+        top1_ids = {
+            i for i in (
+                HotArticle.objects.filter(platform=p)
+                .order_by('-heat_score').values_list('id', flat=True).first()
+                for p in platforms
+            ) if i
+        }
+        bottom = (
+            HotArticle.objects.exclude(id__in=top1_ids)
+            .order_by('heat_score', 'created_at').first()
+            or HotArticle.objects.order_by('heat_score', 'created_at').first()
+        )
         if bottom:
             bottom.ai_summary = f'[Cross] {insight}'
             bottom.ai_summary_type = 'cross'

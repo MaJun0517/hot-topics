@@ -63,3 +63,41 @@ class SaveItemsTest(TestCase):
             self._items([('https://x.com/dup', 100), ('https://x.com/dup', 999)]), self.p
         )
         self.assertEqual(HotArticle.objects.filter(source_url='https://x.com/dup').count(), 1)
+
+
+class CrossInsightPlacementTest(TestCase):
+    """跨平台洞察落点：不能选在任一平台 Top1 上（否则被平台摘要覆盖）"""
+
+    def setUp(self):
+        self.p1 = Platform.objects.create(name='单篇平台', slug='single', color='#111', icon='1')
+        self.p2 = Platform.objects.create(name='多篇平台', slug='multi', color='#222', icon='2')
+
+    def test_cross_not_on_platform_top1(self):
+        # p1 只有一篇（既是它的 Top1，也是全局最低热度）→ 不能选它
+        only = HotArticle.objects.create(
+            title='单篇', summary='s', source_url='https://x.com/only',
+            platform=self.p1, heat_score=1, published_at='2026-06-18T10:00:00Z',
+        )
+        HotArticle.objects.create(
+            title='高热度', summary='s', source_url='https://x.com/hot',
+            platform=self.p2, heat_score=999, published_at='2026-06-18T10:00:00Z',
+        )
+        HotArticle.objects.create(
+            title='中热度', summary='s', source_url='https://x.com/mid',
+            platform=self.p2, heat_score=500, published_at='2026-06-18T10:00:00Z',
+        )
+        # 跨平台洞察应落在 p2 的最低（'中热度'，非 p2 Top1），而不是 p1 的唯一一篇
+        from unittest.mock import patch
+        with patch('myapp.services.ingest.generate_cross_platform_insight',
+                   return_value='跨平台观察'), \
+             patch('myapp.services.ingest.generate_trend_summary',
+                   return_value='平台趋势'):
+            written = ingest._generate_llm_trends([self.p1, self.p2])
+        # 1 条跨平台洞察 + 2 条平台摘要
+        self.assertEqual(written, 3)
+        cross = HotArticle.objects.get(ai_summary_type='cross')
+        self.assertNotEqual(cross.pk, only.pk)          # 不能落在 p1 唯一一篇（它也是 Top1）
+        self.assertEqual(cross.title, '中热度')
+        # p1 的唯一一篇应是平台摘要载体，而非跨平台洞察载体
+        only.refresh_from_db()
+        self.assertEqual(only.ai_summary_type, 'platform')

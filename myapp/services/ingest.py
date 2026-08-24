@@ -14,15 +14,15 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from myapp.models import HeatSnapshot, HotArticle, Platform
+from myapp.models import HeatSnapshot, HotArticle, Platform, Source
 from myapp.services.ai import (
     analyze_article,
     generate_cross_platform_insight,
     generate_trend_summary,
     llm_enabled,
 )
+from myapp.services.collectors import run_source
 from myapp.services.collectors.base import CollectedItem
-from myapp.services.scrapers import ScrapedItem, get_scraper
 
 # 文章级分析范围：每平台取热度 Top10
 PLATFORM_TOP_N = 10
@@ -81,30 +81,51 @@ def save_items(items: list[CollectedItem], platform: Platform) -> tuple[int, int
     return created, updated
 
 
-def fetch_all(platform_slug: str | None = None) -> dict:
-    """并发采集所有启用平台，返回统计结果 dict。"""
-    platforms = _active_platforms(platform_slug)
-    tasks = [(p, get_scraper(p.slug)) for p in platforms if get_scraper(p.slug)]
+def _collect_source(source: Source) -> list[CollectedItem]:
+    """跑单个源的后端链，返回归一化条目（后端内部已限速/重试）。"""
+    items, _err = run_source(source)
+    return items
 
-    result: dict = {'platforms': len(tasks), 'created': 0, 'updated': 0, 'failed': [], 'skipped': []}
-    if not tasks:
+
+def fetch_all(source_slug: str | None = None) -> dict:
+    """并发采集所有启用源，返回统计结果 dict（结构不变）。"""
+    sources = list(Source.objects.filter(is_active=True))
+    if source_slug:
+        sources = [s for s in sources if s.slug == source_slug]
+
+    result: dict = {'platforms': len(sources), 'created': 0, 'updated': 0,
+                    'failed': [], 'skipped': []}
+    if not sources:
         return result
 
-    with ThreadPoolExecutor(max_workers=len(tasks)) as executor:
-        future_map = {executor.submit(scraper): p for p, scraper in tasks}
+    now = timezone.now()
+    with ThreadPoolExecutor(max_workers=min(len(sources), 8)) as executor:
+        future_map = {executor.submit(_collect_source, s): s for s in sources}
         for future in as_completed(future_map):
-            p = future_map[future]
+            source = future_map[future]
             try:
                 items = future.result()
-            except Exception:
-                result['failed'].append(p.slug)
+            except Exception as e:  # noqa: BLE001
+                result['failed'].append(source.slug)
+                source.last_collected_at = now
+                source.last_result = {'status': 'error', 'message': str(e)}
+                source.save(update_fields=['last_collected_at', 'last_result'])
                 continue
             if not items:
-                result['skipped'].append(p.slug)
+                result['skipped'].append(source.slug)
+                source.last_collected_at = now
+                source.last_result = {'status': 'empty'}
+                source.save(update_fields=['last_collected_at', 'last_result'])
                 continue
-            created, updated = save_items(items, p)
+            created, updated = save_items(items, source.platform)
             result['created'] += created
             result['updated'] += updated
+            source.last_collected_at = now
+            source.last_result = {
+                'status': 'ok',
+                'created': created, 'updated': updated, 'count': len(items),
+            }
+            source.save(update_fields=['last_collected_at', 'last_result'])
     return result
 
 

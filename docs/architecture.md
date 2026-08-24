@@ -2,7 +2,7 @@
 
 ## 概述
 
-多平台热点内容聚合 + AI 分析 + 飞书推送系统。抓取 6 个中文互联网平台的热点数据，用 jieba 做关键词提取和情感分析，通过飞书机器人推送每日速报。
+多平台热点内容聚合 + AI 分析 + 飞书推送系统。抓取多平台热点数据（Source 源驱动 + 后端池采集），用 jieba 做关键词提取和情感分析，通过飞书机器人推送每日速报。
 
 ## 技术栈
 
@@ -10,7 +10,7 @@
 |------|------|
 | 后端 | Django 6.0.6 · DRF · PostgreSQL 18（SQLite 已弃用） |
 | 前端 | Vue 3 · Vite · Pinia · Vue Router · axios |
-| 采集 | httpx · lxml · ThreadPoolExecutor 并发 |
+| 采集 | 后端池（Crawl4AI · Firecrawl · Agent-Reach · AnySearch）· ThreadPoolExecutor 并发 |
 | AI | jieba TF-IDF · 词典情感 · DeepSeek LLM |
 | 集成 | lark-cli（node.exe 直调）· 飞书 |
 
@@ -25,19 +25,20 @@ hot-topics/
 │   ├── settings.py        # django-environ 从 .env 读配置；DATABASES = env.db()
 │   └── urls.py            # 根路由（/ → 5175, /admin/, /api/）
 ├── myapp/
-│   ├── models.py          # Platform + HotArticle
+│   ├── models.py          # Platform + HotArticle + Source + HeatSnapshot
 │   ├── views.py           # API 端点（认证、刷新/AI 编排、趋势概览）
 │   ├── serializers.py     # DRF 序列化器
 │   ├── urls.py            # API 路由
 │   ├── services/
-│   │   ├── scrapers/      # 采集器：base.py + 每平台一模块 + 注册表
+│   │   ├── collectors/   # 采集后端池：agent_reach/anysearch/crawl4ai/firecrawl + hotlist_parsers
 │   │   ├── ingest.py      # 编排层：fetch_all / analyze_all / run_refresh
 │   │   ├── feishu.py      # 飞书推送
 │   │   └── ai.py          # jieba + 情感 + LLM（配置读 settings）
 │   └── management/commands/
 │       ├── fetch_hot.py   # 薄包装 → ingest.fetch_all()
 │       ├── analyze_hot.py # 薄包装 → ingest.analyze_all()
-│       └── seed_platforms.py # 幂等初始化 6 平台
+│       ├── seed_platforms.py # 幂等初始化平台
+│       └── seed_sources.py # 幂等初始化默认源
 └── frontend/              # Vue 3 + Vite（dev 端口 5175）
 ```
 
@@ -45,7 +46,7 @@ hot-topics/
 
 | 模块 | 职责 | 关键点 |
 |------|------|--------|
-| `scrapers/` | 数据采集 | 每平台暴露 `fetch() -> list[ScrapedItem]`，注册进 `SCRAPER_REGISTRY`；加平台零侵入 |
+| `collectors/` | 数据采集 | 后端池（agent_reach/anysearch/crawl4ai/firecrawl），按 `Source.backend_chain` 经 `run_source` 路由，统一返回 `CollectedItem`；加源零侵入 |
 | `ingest.py` | 编排 | `fetch_all` / `analyze_all` / `run_refresh` 纯函数，API 视图进程内调用（无 subprocess 重入），为后台任务/定时采集预留边界 |
 | `feishu.py` | 推送 | 速报渲染 + lark-cli 路径探测 + 发送；`FEISHU_USER_ID` 从 settings 读 |
 | `ai.py` | 分析 | 关键词/情感/LLM；LLM 配置统一读 `settings.AI_LLM_*`（单一配置源） |
@@ -84,7 +85,7 @@ hot-topics/
 **一键刷新**（前端 🔄 → `POST /api/refresh/`）：
 ```
 ingest.run_refresh()  # 进程内
- ├─ fetch_all()    → 6 平台并发抓取 → save_items(upsert + 下榜删除)
+ ├─ fetch_all()    → 所有启用源并发抓取（Source 驱动） → save_items(upsert + 下榜删除 + HeatSnapshot)
  ├─ analyze_all()  → jieba 关键词/情感 → 文章级落库
  │                  └─ with_llm=True → 平台摘要 + 跨平台洞察（ai_summary_type 区分）
  └─ feishu.push_report() → Markdown → node.exe 调 lark-cli → 飞书

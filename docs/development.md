@@ -32,6 +32,7 @@ cd frontend && npm run dev                                    # 前端（端口 
    ```bash
    .venv\Scripts\python.exe manage.py migrate
    .venv\Scripts\python.exe manage.py seed_platforms
+   .venv\Scripts\python.exe manage.py seed_sources
    .venv\Scripts\python.exe manage.py createsuperuser
    ```
 
@@ -40,7 +41,7 @@ cd frontend && npm run dev                                    # 前端（端口 
 ```bash
 # 抓取最新热点（upsert + 下榜删除，保留仍在榜文章的 id 与 AI 分析）
 .venv\Scripts\python.exe manage.py fetch_hot
-.venv\Scripts\python.exe manage.py fetch_hot --platform douyin
+.venv\Scripts\python.exe manage.py fetch_hot --source weibo-hot
 
 # AI 分析（jieba 关键词+情感，不含 LLM）
 .venv\Scripts\python.exe manage.py analyze_hot
@@ -51,6 +52,9 @@ cd frontend && npm run dev                                    # 前端（端口 
 # 初始化平台配置（幂等）
 .venv\Scripts\python.exe manage.py seed_platforms
 
+# 初始化默认数据源（幂等，依赖 seed_platforms 先建平台）
+.venv\Scripts\python.exe manage.py seed_sources
+
 # Django shell / dbshell（-X utf8 避免 GBK 报错）
 .venv\Scripts\python.exe -X utf8 manage.py shell
 .venv\Scripts\python.exe -X utf8 manage.py dbshell
@@ -59,11 +63,11 @@ cd frontend && npm run dev                                    # 前端（端口 
 ## 测试 & 代码检查
 
 ```bash
-# 全部测试（40 个：模型 / API / 抓取器解析 / 编排 upsert）
+# 全部测试（58 个：模型 / API / 采集后端 / 编排 upsert）
 .venv\Scripts\python.exe manage.py test myapp.tests
 
 # 单个测试类（如解析 likedCount 的"万"格式）
-.venv\Scripts\python.exe manage.py test myapp.tests.test_scrapers.ParseLikedCountTest
+.venv\Scripts\python.exe manage.py test myapp.tests.test_collectors_base.ParseLikedCountTest
 
 # 单个测试方法
 .venv\Scripts\python.exe manage.py test myapp.tests.test_api.PlatformAPITest.test_list_platforms

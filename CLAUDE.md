@@ -15,19 +15,20 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 - **端口**：前端 **5175**（不是 5173，与其它项目冲突）、后端 8000
 - **数据库**：PostgreSQL 18，独立库/账号 `hot_topics`，`DATABASE_URL` 在 `.env`（未入库）
 - **配置**：一律走 `.env`（SECRET_KEY / DATABASE_URL / AI_LLM_* / FEISHU_USER_ID / CORS_ORIGINS），源码无硬编码凭据
-- **采集**：`myapp/services/scrapers/` 每平台一个 `fetch() -> list[ScrapedItem]`，注册进 `SCRAPER_REGISTRY`；加平台零侵入
+- **采集**：`myapp/services/collectors/` 后端池（agent_reach / anysearch / crawl4ai / firecrawl）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入
 - **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all`/`analyze_all`），**无 subprocess 重入 Django**；API/命令/未来定时任务共用
 - **入库**：`save_items` 按 `(platform, source_url)` **upsert + 下榜删除**，保留文章 id 与 AI 分析字段
 - **结构化字段**：`hot_level`(0/3/5) 与 `ai_summary_type`(platform/cross) 取代 emoji 字符串匹配与 `[Cross]` 前缀协议
-- **新库初始化**：`migrate` → `seed_platforms` → `createsuperuser`
+- **新库初始化**：`migrate` → `seed_platforms` → `seed_sources` → `createsuperuser`
 
 ## 常用命令
 
 ```bash
-.venv\Scripts\python.exe manage.py fetch_hot [--platform slug]        # 抓取（upsert）
+.venv\Scripts\python.exe manage.py fetch_hot [--source slug]          # 抓取（upsert）
 .venv\Scripts\python.exe manage.py analyze_hot [--all] [--platform slug]  # AI 分析（--all 含 LLM）
-.venv\Scripts\python.exe manage.py seed_platforms                      # 初始化 6 平台（幂等）
-.venv\Scripts\python.exe manage.py test myapp.tests                    # 40 个测试
+.venv\Scripts\python.exe manage.py seed_platforms                      # 初始化平台（幂等）
+.venv\Scripts\python.exe manage.py seed_sources                        # 初始化默认源（幂等）
+.venv\Scripts\python.exe manage.py test myapp.tests                    # 58 个测试
 .venv\Scripts\python.exe -X utf8 manage.py shell                       # -X utf8 防 GBK 报错
 ```
 

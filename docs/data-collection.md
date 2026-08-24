@@ -2,47 +2,51 @@
 
 ## 架构
 
-采集逻辑在 `myapp/services/scrapers/`：
+采集基于「源 + 后端池」两层：`Source` 模型描述一个数据源（归属平台 / 类型 / 参数 / 后端链），`myapp/services/collectors/` 提供可复用后端，`myapp/services/ingest.py` 负责编排与入库。
 
 ```
-scrapers/
-├── base.py           # ScrapedItem 数据结构 + 共享 HTTP session(SESSION) + 解析工具
-├── douyin.py         # 各平台模块：暴露 fetch() -> list[ScrapedItem]
-├── weibo.py
-├── toutiao.py
-├── xiaohongshu.py
-├── cctv.py
-└── youtube.py
+collectors/
+├── base.py           # CollectedItem 统一数据类 + BaseBackend 基类 + 限速/重试工具
+├── crawl4ai.py       # 热榜页抓取主后端（Crawl4AI）
+├── firecrawl.py      # 热榜页兜底后端（Firecrawl）
+├── agent_reach.py    # 平台级扩平台（B站/油管）
+├── anysearch.py      # 关键词检索兜底（AnySearch）
+└── hotlist_parsers.py # 热榜页通用解析工具
 ```
 
-- 注册表 `SCRAPER_REGISTRY`（slug → fetch 函数）在 `scrapers/__init__.py`
-- **新增平台**：写一个 `fetch()` 模块 + 注册到注册表，上层（ingest/命令/API）无需改动
-- 入库/编排在 `myapp/services/ingest.py`
-
-`ThreadPoolExecutor` 并发抓取 6 个平台，约 5-10 秒完成。
+- 后端池 `BACKEND_REGISTRY`（name → 后端类）在 `collectors/__init__.py`
+- 路由：`run_source(source)` 按 `source.backend_chain` 依次尝试后端，首个非空结果胜出，全部失败返回 `([], error)`
+- **新增源**：在 `seed_sources`（或数据库）里配置一条 `Source` 记录即可，后端池与编排层零改动
+- 编排/入库在 `myapp/services/ingest.py`（`fetch_all` 并发跑所有启用源，max_workers=min(len(sources), 8)）
 
 ## 数据源
 
-| 平台 | Slug | 数据源 | 方法 | 可靠性 |
-|------|------|--------|------|--------|
-| 抖音 | douyin | iesdouyin.com API | JSON | ⚠️ `label` 字段映射 `hot_level`（3=热, 5=爆） |
-| 微博 | weibo | weibo.com API | JSON | ⚠️ `word_scheme` 常为 #hashtag# 格式 |
-| 头条 | toutiao | toutiao.com API | JSON | ✅ ClusterId 做 URL 稳定 |
-| 小红书 | xiaohongshu | xiaohongshu.com/explore | 页面 `__INITIAL_STATE__` | ⚠️ explore 页非实时热榜，likedCount 需解析"万" |
-| 央视新闻 | cctv | news.cctv.com | HTML/lxml | ⚠️ 无热度值，XPath `//a[@href]` 全量提取 |
-| 油管 | youtube | AnySearch CLI | 搜索回退 | ❌ 数据质量不稳定，仅列出趋势工具链接 |
+默认源由 `manage.py seed_sources` 初始化（幂等）：
+
+| 源 | Slug | 数据源 | 后端链 | 可靠性 |
+|------|------|--------|--------|--------|
+| 微博热搜 | weibo-hot | s.weibo.com/top/summary | Crawl4AI → Firecrawl | ⚠️ 页面结构依赖解析器 |
+| 百度热搜 | baidu-hot | top.baidu.com/board?tab=realtime | Crawl4AI → Firecrawl | ⚠️ 页面结构依赖解析器 |
+| 头条热榜 | toutiao-hot | toutiao.com/trending | Crawl4AI → Firecrawl | ⚠️ 页面结构依赖解析器 |
+| 知乎热榜 | zhihu-hot | zhihu.com/hot | Crawl4AI → Firecrawl | ⚠️ 页面结构依赖解析器 |
+| B站热门 | bilibili-hot | Agent-Reach 平台采集 | agent_reach | ✅ |
+| 油管热门 | youtube-hot | Agent-Reach 平台采集 | agent_reach | ❌ 数据质量不稳定（历史 AnySearch 回退，返回工具链接非真实视频） |
+| 关键词兜底 | keyword-fallback | AnySearch 关键词检索（query=今日热点） | anysearch | ⚠️ 仅作兜底 |
+
+> 旧平台（抖音/小红书/央视）在既有库中可能仍存在，`seed_platforms` 不删除；如需停用可在验证阶段手动 `is_active=False`。
 
 ## 关键实现细节
 
-- **入库策略**：`ingest.save_items()` 按 `(platform, source_url)` upsert + 下榜删除。保留仍在榜文章的 id 与 AI 分析字段，只有真正下榜才清理；返回值 `(created, updated)` 均真实有效。`seen_urls` set 防止同批次重复 URL。
-- **采集器接口**：每平台 `fetch() -> list[ScrapedItem]`。`ScrapedItem` 含 `title/url/heat_score/summary/hot_level`。
-- **共享 HTTP 客户端**：`scrapers.base.SESSION`（httpx.Client 单例），连接池可被并发线程复用。
-- **AnySearch 兜底**：CLI 路径从 `settings.ANYSEARCH_CLI` 读取（默认 `~/.claude/skills/anysearch/scripts/anysearch_cli.py`）。
+- **源配置**：`Source` 模型字段 `source_type`（hotlist_page / agent_reach / keyword_search / rss）、`params`（JSON，如热榜页 URL）、`backend_chain`（后端优先级列表）、`is_active`、`sort_order`、`last_collected_at` / `last_result`。
+- **后端链路由**：`run_source()` 按 `backend_chain` 依次尝试；某后端抛异常或返回空 → 降级下一后端；首个非空结果立即返回。错误隔离在源级别，单个源失败不影响其它源。
+- **归一化**：四后端统一返回 `CollectedItem`（`title / url / heat_score / content / hot_level / published_at`）。
+- **入库策略**：`ingest.save_items()` 按 `(platform, source_url)` upsert + 下榜删除，并写 `HeatSnapshot` 热度快照（幂等）。保留仍在榜文章的 id 与 AI 分析字段，只有真正下榜才清理；返回值 `(created, updated)` 均真实有效。`seen_urls` set 防止同批次重复 URL。
+- **限速/重试**：`collectors/base.py` 提供 `RateLimiter`（最小间隔 + 抖动）与 `retry_with_backoff`（指数退避）。
 
-## 各平台抓取器注意事项
+## 各后端注意事项
 
-**抖音**：API 返回 `{word, hot_value, label}`，无 `position` 和 `share_url`。用 enumerate 索引兜底 position；`label` 直接映射结构化 `hot_level`（0/3/5），不再写进 summary。
-**微博**：`word_scheme` 可能是 `#话题#` 格式，必须校验 `scheme.startswith('http')` 后 fallback 到 `https://s.weibo.com/weibo?q={word}`。
-**小红书**：explore 页面返回推荐/精选内容，非实时热榜。`likedCount` 可能是 `"1.5万"` 字符串（`parse_liked_count` 处理）。
-**央视新闻**：宽松 XPath `//a[@href]` 抓取，过滤 `javascript:`/`mailto:` 等无效链接，title 长度需 ≥ 8。
-**油管**：AnySearch 回退，仅返回趋势分析工具链接，非真实热门视频。
+**Crawl4AI**：热榜页主后端，抓取 HTML 后经 `hotlist_parsers` 解析。
+**Firecrawl**：热榜页兜底后端，Crawl4AI 失败/空结果时启用。
+**Agent-Reach**：平台级扩平台采集（B站/油管），返回平台热门内容。
+**AnySearch**：关键词检索兜底（`keyword-fallback` 源，`query="今日热点"`）。
+**油管**：数据质量不稳定（历史 AnySearch 回退，返回趋势工具链接非真实热门视频）。

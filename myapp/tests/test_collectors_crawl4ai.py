@@ -8,8 +8,11 @@ MD = """# 微博热搜
 1. 渲染后话题  888888
 """
 
+# crawl4ai 0.9.x 的 markdown 字段是嵌套 dict
+RESP = {'results': [{'markdown': {'raw_markdown': MD}}]}
 
-@override_settings(CRAWL4AI_URL='http://localhost:11235')
+
+@override_settings(CRAWL4AI_URL='http://localhost:11235', CRAWL4AI_TOKEN='local-token')
 class Crawl4AIBackendTest(TestCase):
     def setUp(self):
         self.p = Platform.objects.create(name='微博', slug='weibo', color='#111', icon='1')
@@ -20,7 +23,7 @@ class Crawl4AIBackendTest(TestCase):
             platform=self.p, params={'url': 'https://s.weibo.com/top/summary'},
             backend_chain=['crawl4ai'],
         )
-        fake_resp = type('R', (), {'status_code': 200, 'json': lambda self: {'data': {'markdown': MD}}})
+        fake_resp = type('R', (), {'status_code': 200, 'json': lambda self: RESP})
         with patch('myapp.services.collectors.crawl4ai.httpx.post',
                    return_value=fake_resp()) as m:
             items = Crawl4AIBackend().fetch(source)
@@ -28,6 +31,20 @@ class Crawl4AIBackendTest(TestCase):
         self.assertEqual(items[0].title, '渲染后话题')
         self.assertEqual(items[0].heat_score, 888888)
         m.assert_called_once()
+
+    def test_request_carries_urls_array_and_token(self):
+        source = Source.objects.create(
+            name='微博热搜', slug='weibo-hot', source_type=Source.SourceType.HOTLIST_PAGE,
+            platform=self.p, params={'url': 'https://s.weibo.com/top/summary'},
+            backend_chain=['crawl4ai'],
+        )
+        fake_resp = type('R', (), {'status_code': 200, 'json': lambda self: RESP})
+        with patch('myapp.services.collectors.crawl4ai.httpx.post',
+                   return_value=fake_resp()) as m:
+            Crawl4AIBackend().fetch(source)
+        kwargs = m.call_args.kwargs
+        self.assertEqual(kwargs['headers']['Authorization'], 'Bearer local-token')
+        self.assertEqual(kwargs['json']['urls'], ['https://s.weibo.com/top/summary'])
 
     def test_no_url_returns_empty(self):
         source = Source.objects.create(

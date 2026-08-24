@@ -15,18 +15,46 @@ from myapp.services.collectors.hotlist_parsers import get_hotlist_parser
 
 
 def crawl4ai_render(url: str, timeout: int = 30) -> str | None:
-    """返回页面 Markdown 文本；失败返回 None。"""
+    """返回页面 Markdown 文本；失败返回 None。
+
+    兼容自托管 Crawl4AI 服务端 API（含 0.9.x 的 `urls` 数组 + Bearer token +
+    `results[0].markdown` 响应结构，与招投标系统共用同一容器时适用）。
+    """
     if settings.CRAWL4AI_URL:
+        headers = {'Content-Type': 'application/json'}
+        if settings.CRAWL4AI_TOKEN:
+            headers['Authorization'] = f'Bearer {settings.CRAWL4AI_TOKEN}'
+        payload = {
+            'urls': [url],
+            'browser_config': {'headless': True},
+            'crawler_config': {
+                'cache_mode': 'bypass',
+                'wait_until': 'domcontentloaded',
+                'page_timeout': timeout * 1000,
+                'word_count_threshold': 1,  # 热榜标题短，需保留低字数块
+            },
+        }
         try:
             r = httpx.post(
                 f'{settings.CRAWL4AI_URL.rstrip("/")}/crawl',
-                json={'url': url},
-                timeout=timeout,
+                json=payload,
+                headers=headers,
+                timeout=timeout + 10,
             )
-            if r.status_code == 200:
-                return (r.json().get('data') or {}).get('markdown')
-            return None
-        except httpx.HTTPError:
+            if r.status_code != 200:
+                return None
+            data = r.json()
+            results = data.get('results') or data.get('data') or data
+            if isinstance(results, dict):
+                results = [results]
+            if not results:
+                return None
+            markdown = (results[0] or {}).get('markdown') or ''
+            if isinstance(markdown, dict):
+                # crawl4ai 0.9.x 的 markdown 为 {'raw_markdown': '...', ...}
+                markdown = markdown.get('raw_markdown') or ''
+            return markdown or None
+        except (httpx.HTTPError, ValueError):  # 连接失败 / 非 JSON 响应
             return None
     # 直连回退：抓 HTML → lxml 去脚本/样式 → 文本
     try:

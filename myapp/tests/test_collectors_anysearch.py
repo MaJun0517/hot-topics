@@ -1,6 +1,6 @@
 """AnySearch 后端测试（mock 子进程）"""
 from unittest.mock import patch
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from myapp.models import Platform, Source
 from myapp.services.collectors.anysearch import parse_anysearch_output, AnySearchBackend
 
@@ -24,6 +24,7 @@ class ParseAnysearchOutputTest(TestCase):
         self.assertEqual(len(items), 0)
 
 
+@override_settings(ANYSEARCH_CLI=__file__)
 class AnySearchBackendTest(TestCase):
     def setUp(self):
         self.p = Platform.objects.create(name='兜底', slug='fallback', color='#111', icon='1')

@@ -21,6 +21,8 @@ env = environ.Env(
     FEISHU_USER_ID=(str, ''),
     # AnySearch CLI 路径（兜底抓取工具，默认 ~/.claude/skills/anysearch/...）
     ANYSEARCH_CLI=(str, str(Path.home() / '.claude' / 'skills' / 'anysearch' / 'scripts' / 'anysearch_cli.py')),
+    # Crawl4AI 自托管渲染服务（空 = 退化为直连 HTML）
+    CRAWL4AI_URL=(str, ''),
     # AI 服务
     AI_LLM_ENABLED=(bool, False),
     AI_LLM_API_URL=(str, 'https://api.openai.com/v1/chat/completions'),
@@ -170,6 +172,9 @@ FEISHU_USER_ID = env('FEISHU_USER_ID')
 
 # ---- AnySearch CLI（数据采集兜底）----
 ANYSEARCH_CLI = env('ANYSEARCH_CLI')
+
+# ---- Crawl4AI 自托管渲染服务（空 = 退化为直连 HTML）----
+CRAWL4AI_URL = env('CRAWL4AI_URL')
 
 # ---- 生产环境安全（DEBUG=False 时生效）----
 if not DEBUG:

@@ -313,6 +313,23 @@ def _pg_dsn(url: str) -> str:
     return _re.sub(r'^postgresql\+psycopg(?:2)?://', 'postgresql://', url)
 
 
+def _db_dsn() -> str:
+    """PostgreSQL DSN for the async checkpointer.
+
+    优先用环境变量 DATABASE_URL（django-environ 已从 .env 读入 os.environ，
+    DATABASES 亦由它配置）；兜底从 settings.DATABASES 重建。settings 上没有
+    DATABASE_URL 属性，直接引用会抛 AttributeError（真实服务器冒烟暴露）。
+    """
+    import os
+    from urllib.parse import quote
+    raw = os.environ.get('DATABASE_URL')
+    if raw:
+        return _pg_dsn(raw)
+    db = settings.DATABASES['default']
+    return (f"postgresql://{quote(db.get('USER') or '')}:{quote(db.get('PASSWORD') or '')}"
+            f"@{db.get('HOST') or '127.0.0.1'}:{db.get('PORT') or '5432'}/{db.get('NAME') or ''}")
+
+
 # 每个事件循环一份 graph + checkpointer 连接：流式接口在独立 daemon 线程里各跑一个
 # asyncio.run()，若共用单条 loop 绑定的 AsyncPostgresSaver 连接，第二路请求会命中
 # "Future attached to a different loop"（见 review IMPORTANT 3）。key 用 id(loop)，
@@ -328,7 +345,7 @@ async def get_agent_graph():
         return entry[0]
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
     from langgraph.checkpoint.postgres._ainternal import AsyncConnection
-    conn = await AsyncConnection.connect(_pg_dsn(settings.DATABASE_URL), autocommit=True, prepare_threshold=0)
+    conn = await AsyncConnection.connect(_db_dsn(), autocommit=True, prepare_threshold=0)
     checkpointer = AsyncPostgresSaver(conn)
     await checkpointer.setup()
     graph = build_agent_graph(checkpointer)

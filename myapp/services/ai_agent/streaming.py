@@ -8,18 +8,41 @@ from __future__ import annotations
 import asyncio
 import json
 import queue
+import selectors
+import sys
 import threading
 from datetime import datetime
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from myapp.models import AiConversation
-from myapp.services.ai_agent.agent_graph import close_loop_graph, get_agent_graph, _default_state
-from myapp.services.ai_agent.repo import add_message, create_token_usage
+from myapp.services.ai_agent.agent_graph import (
+    close_loop_graph, get_agent_graph, _default_state, _run_sync,
+)
+from myapp.services.ai_agent.repo import add_message, create_token_usage, get_pending_approval
 
 
 def _sse(event: str, data: dict) -> str:
     return f'data: {json.dumps({"event": event, **data}, ensure_ascii=False)}\n\n'
+
+
+def _get_conversation_model(conversation_id: int) -> str:
+    """读取会话的模型档位（同步函数，供 _run_sync 调用）。"""
+    return (AiConversation.objects.filter(pk=conversation_id)
+            .values_list('model', flat=True).first()) or 'fast'
+
+
+def _run_async(coro):
+    """在 SelectorEventLoop 上运行协程。
+
+    Windows 上 asyncio.run() 默认用 ProactorEventLoop，psycopg 的 async 模式不兼容
+    Proactor（真实服务器冒烟暴露：'Psycopg cannot use the ProactorEventLoop'）。
+    其它平台 SelectorEventLoop 本就是默认，无副作用。
+    """
+    if sys.platform == 'win32':
+        asyncio.run(coro, loop_factory=lambda: asyncio.SelectorEventLoop(selectors.SelectSelector()))
+    else:
+        asyncio.run(coro)
 
 
 async def _run_agent_turn(conversation_id: int, user_id: int, message: str, model: str, q: queue.Queue):
@@ -31,7 +54,14 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
     前端批准/拒绝后由 `stream_approval_resolve` 续跑。
     """
     try:
-        saved = add_message(conversation_id, 'user', message)
+        # 若会话已有未处理的 confirm_write 审批，先让用户处理再继续：否则 checkpoint 里
+        # 悬空的 tool_call 会喂给 DeepSeek 触发 400（'insufficient tool messages'）。
+        pending = await _run_sync(get_pending_approval, conversation_id)
+        if pending is not None:
+            q.put(_sse('error', {'message':
+                f'会话有未处理的审批（{pending.tool_name}，id={pending.id}），请先在对话中批准或拒绝后再继续。'}))
+            return
+        saved = await _run_sync(add_message, conversation_id, 'user', message)
         graph = await get_agent_graph()
         state = _default_state(conversation_id, user_id)
         state['model'] = model
@@ -56,11 +86,12 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
         else:
             q.put(_sse('done', {'message_id': saved['id'], 'model': model}))
         usage = chunk.get('token_usage') or {}
-        create_token_usage(user_id=user_id, model=model, conversation_id=conversation_id,
-                           input_tokens=usage.get('input_tokens', 0),
-                           output_tokens=usage.get('output_tokens', 0),
-                           total_tokens=usage.get('total_tokens', 0),
-                           cache_read_tokens=usage.get('cache_read_tokens', 0))
+        await _run_sync(create_token_usage, user_id=user_id, model=model,
+                        conversation_id=conversation_id,
+                        input_tokens=usage.get('input_tokens', 0),
+                        output_tokens=usage.get('output_tokens', 0),
+                        total_tokens=usage.get('total_tokens', 0),
+                        cache_read_tokens=usage.get('cache_read_tokens', 0))
     except Exception as exc:
         q.put(_sse('error', {'message': str(exc)}))
     finally:
@@ -77,7 +108,7 @@ async def _resume_approval(conversation_id: int, user_id: int, approval_id: int,
     from langgraph.types import Command
     from myapp.services.ai_agent.repo import resolve_approval
     try:
-        resolved = resolve_approval(approval_id, user_id, approved=approve)
+        resolved = await _run_sync(resolve_approval, approval_id, user_id, approved=approve)
         if not resolved:
             q.put(_sse('error', {'message': '审批不存在或已处理'}))
             return
@@ -98,8 +129,7 @@ async def _resume_approval(conversation_id: int, user_id: int, approval_id: int,
             for payload in interrupted:
                 q.put(_sse('approval_required', payload.value))
         else:
-            model = (AiConversation.objects.filter(pk=conversation_id)
-                     .values_list('model', flat=True).first()) or 'fast'
+            model = await _run_sync(_get_conversation_model, conversation_id)
             q.put(_sse('done', {'message_id': None, 'model': model}))
     except Exception as exc:
         q.put(_sse('error', {'message': str(exc)}))
@@ -112,7 +142,7 @@ def stream_approval_resolve_sync(conversation_id: int, user_id: int, approval_id
     """批准/拒绝的同步 SSE 生成器（类 stream_chat_sync）。"""
     q: queue.Queue = queue.Queue()
     def _runner():
-        asyncio.run(_resume_approval(conversation_id, user_id, approval_id, approve, q))
+        _run_async(_resume_approval(conversation_id, user_id, approval_id, approve, q))
     threading.Thread(target=_runner, daemon=True).start()
     while True:
         item = q.get()
@@ -154,7 +184,7 @@ def stream_chat_sync(conversation_id: int, user_id: int, message: str, model: st
     """同步 SSE 生成器：Django StreamingHttpResponse 直接消费。"""
     q: queue.Queue = queue.Queue()
     def _runner():
-        asyncio.run(_run_agent_turn(conversation_id, user_id, message, model, q))
+        _run_async(_run_agent_turn(conversation_id, user_id, message, model, q))
     t = threading.Thread(target=_runner, daemon=True)
     t.start()
     while True:

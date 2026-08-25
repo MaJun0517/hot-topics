@@ -206,23 +206,39 @@ REPORT_DIR = Path(__file__).resolve().parent.parent / 'tmp_reports'
 _REPORT_RE = re.compile(r'^[a-zA-Z0-9_\-\.]+\.(xlsx)$')
 
 
+def _anonymous_user():
+    """未登录会话的默认归属用户（AI 工作台不做独立登录门槛，登录仍可选用于个人会话）。"""
+    from django.contrib.auth.models import User
+    u, _ = User.objects.get_or_create(
+        username='guest', defaults={'first_name': '游客', 'is_active': True},
+    )
+    return u
+
+
+def _effective_user_id(request) -> int:
+    """已登录用其 id；未登录用 guest 用户 id。"""
+    if request.user and request.user.is_authenticated:
+        return request.user.id
+    return _anonymous_user().id
+
+
 @api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
 def ai_conversations(request):
+    uid = _effective_user_id(request)
     if request.method == 'GET':
-        return Response(AiConversationSerializer(list_conversations(request.user.id), many=True).data)
+        return Response(AiConversationSerializer(list_conversations(uid), many=True).data)
     data = request.data or {}
-    c = create_conversation(request.user.id, data.get('title'))
+    c = create_conversation(uid, data.get('title'))
     return Response(AiConversationSerializer(c).data, status=201)
 
 
 @api_view(['PUT', 'DELETE'])
-@permission_classes([IsAuthenticated])
 def ai_conversation_detail(request, conversation_id):
+    uid = _effective_user_id(request)
     if request.method == 'PUT':
-        c = rename_conversation(conversation_id, request.user.id, (request.data or {}).get('title', ''))
+        c = rename_conversation(conversation_id, uid, (request.data or {}).get('title', ''))
         return Response(AiConversationSerializer(c).data) if c else Response(status=404)
-    if delete_conversation(conversation_id, request.user.id):
+    if delete_conversation(conversation_id, uid):
         _cleanup_checkpoint(str(conversation_id))
         return Response(status=204)
     return Response(status=404)
@@ -240,25 +256,24 @@ def _cleanup_checkpoint(thread_id: str) -> None:
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
 def ai_messages(request, conversation_id):
-    if not get_conversation(conversation_id, request.user.id):
+    if not get_conversation(conversation_id, _effective_user_id(request)):
         return Response(status=404)
     msgs = list_messages(conversation_id)
     return Response(AiMessageSerializer(msgs, many=True).data)
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
 def ai_stream(request, conversation_id):
-    if not get_conversation(conversation_id, request.user.id):
+    uid = _effective_user_id(request)
+    if not get_conversation(conversation_id, uid):
         return Response(status=404)
     data = request.data or {}
     message = data.get('message', '').strip()
     if not message:
         return Response({'detail': '消息不能为空'}, status=400)
     # IMPORTANT 5：强制每日用量上限（settings.AI_DAILY_REQUEST_LIMIT / AI_DAILY_TOKEN_LIMIT）
-    usage = get_user_daily_usage(request.user.id)
+    usage = get_user_daily_usage(uid)
     req_limit = settings.AI_DAILY_REQUEST_LIMIT
     tok_limit = settings.AI_DAILY_TOKEN_LIMIT
     if req_limit and usage['request_count'] >= int(req_limit):
@@ -267,7 +282,7 @@ def ai_stream(request, conversation_id):
         return Response({'detail': '今日 token 用量已达上限'}, status=429)
     model = data.get('model', 'fast')
     resp = StreamingHttpResponse(
-        stream_chat_sync(conversation_id, request.user.id, message, model),
+        stream_chat_sync(conversation_id, uid, message, model),
         content_type='text/event-stream',
     )
     resp['Cache-Control'] = 'no-cache'
@@ -276,9 +291,8 @@ def ai_stream(request, conversation_id):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
 def ai_pending_approval(request, conversation_id):
-    if not get_conversation(conversation_id, request.user.id):
+    if not get_conversation(conversation_id, _effective_user_id(request)):
         return Response(status=404)
     a = get_pending_approval(conversation_id)
     return Response({
@@ -288,15 +302,15 @@ def ai_pending_approval(request, conversation_id):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
 def ai_approval_resolve(request, approval_id):
     # 仅接受 JSON 布尔 true；字符串 "false" 不应被 bool("false") 误判为 True
     approve = (request.data or {}).get('approve') is True
+    uid = _effective_user_id(request)
     conv_id = AiApproval.objects.filter(pk=approval_id).values_list('conversation_id', flat=True).first()
-    if not conv_id or not get_conversation(conv_id, request.user.id):
+    if not conv_id or not get_conversation(conv_id, uid):
         return Response(status=404)
     resp = StreamingHttpResponse(
-        stream_approval_resolve_sync(conv_id, request.user.id, approval_id, approve),
+        stream_approval_resolve_sync(conv_id, uid, approval_id, approve),
         content_type='text/event-stream',
     )
     resp['Cache-Control'] = 'no-cache'
@@ -305,7 +319,6 @@ def ai_approval_resolve(request, approval_id):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
 def ai_report_download(request, filename):
     if not _REPORT_RE.match(filename or ''):
         return Response({'detail': '非法文件名'}, status=400)
@@ -316,14 +329,13 @@ def ai_report_download(request, filename):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
 def ai_usage_summary(request):
     try:
         days = int(request.query_params.get('days', 30))
     except (TypeError, ValueError):
         days = 30
     since = timezone.now() - timezone.timedelta(days=days)
-    rows = AiUsage.objects.filter(user_id=request.user.id, created_at__gte=since)
+    rows = AiUsage.objects.filter(user_id=_effective_user_id(request), created_at__gte=since)
     totals = rows.aggregate(i=Sum('input_tokens'), o=Sum('output_tokens'),
                             t=Sum('total_tokens'), c=Sum('cache_read_tokens'))
     by_day = list(rows.extra(select={'date': "to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')"})

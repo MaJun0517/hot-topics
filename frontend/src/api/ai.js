@@ -58,11 +58,11 @@ export async function downloadReport(filename) {
 // 后端事件：assistant_delta / tool(含 chart/report 字段) / approval_required / done / error
 
 function authHeaders() {
+  // 未登录不带头（后端走 guest 匿名作用域）；登录后带上个人 token
   const token = localStorage.getItem('auth_token')
-  return {
-    Authorization: `Token ${token}`,
-    'Content-Type': 'application/json',
-  }
+  const headers = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Token ${token}`
+  return headers
 }
 
 function dispatchEvent(data, handlers) {

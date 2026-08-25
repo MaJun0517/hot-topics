@@ -54,15 +54,14 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { refreshData } from '../api'
 import LoginModal from './LoginModal.vue'
 import RegisterModal from './RegisterModal.vue'
 
 const route = useRoute()
-const router = useRouter()
 const auth = useAuthStore()
 
 const showLogin = ref(false)
@@ -117,26 +116,6 @@ async function handleRefresh() {
 async function handleLogout() {
   await auth.logoutAction()
 }
-
-// 未登录点了需登录的路由（如 /ai）→ 跳首页带 ?login=1 → 弹出登录框
-watch(
-  () => route.query.login,
-  (v) => {
-    if (v === '1' && !auth.isLoggedIn) showLogin.value = true
-  },
-  { immediate: true }
-)
-
-// 登录成功后：若来自登录引导，自动进入工作台并清理 query
-watch(
-  () => auth.isLoggedIn,
-  (loggedIn) => {
-    if (loggedIn && route.query.login === '1') {
-      showLogin.value = false
-      router.replace({ name: 'ai-workbench' })
-    }
-  }
-)
 </script>
 
 <style scoped>

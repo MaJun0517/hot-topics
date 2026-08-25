@@ -10,7 +10,7 @@ from langgraph.graph.message import add_messages
 from myapp.models import AiApproval
 from myapp.services.ai_agent.agent_graph import (
     AgentState, SYSTEM_PROMPT, _compact_messages, _estimate_text_tokens,
-    _find_approval, build_agent_graph, prepare_context,
+    _find_approval, agent_node, build_agent_graph, prepare_context,
 )
 from myapp.services.ai_agent.repo import create_approval, create_conversation, resolve_approval
 
@@ -28,6 +28,20 @@ class _FakeLLM:
         if self._exc:
             raise self._exc
         return _FakeResponse()
+
+
+class _CapturingAIModel:
+    """捕获传给 ainvoke 的消息列表，返回无 tool_calls 的普通 AIMessage。"""
+
+    def __init__(self):
+        self.captured = None
+
+    def bind_tools(self, tools):
+        return self
+
+    async def ainvoke(self, messages):
+        self.captured = list(messages)
+        return AIMessage(content='ok')
 
 
 def _orig_messages():
@@ -108,13 +122,7 @@ class SummaryFailureTest(TestCase):
 
 
 class PrepareContextTest(TestCase):
-    """修复 gap 4：prepare_context 幂等地把 System 提示词放首位。"""
-
-    def test_prepends_system_for_fresh_human_message(self):
-        out = prepare_context({'messages': [HumanMessage(content='hi')], 'conversation_id': 1, 'user_id': 1})
-        self.assertIsInstance(out['messages'][0], SystemMessage)
-        self.assertEqual(out['messages'][0].content, SYSTEM_PROMPT)
-        self.assertEqual(out['messages'][1].content, 'hi')
+    """修复 gap 4（round 2）：prepare_context 仅空对话注入；非空不触碰 messages 通道。"""
 
     def test_injects_system_when_empty(self):
         out = prepare_context({'messages': [], 'conversation_id': 1, 'user_id': 1})
@@ -126,6 +134,34 @@ class PrepareContextTest(TestCase):
         state = {'messages': [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content='hi')],
                  'conversation_id': 1, 'user_id': 1}
         self.assertEqual(prepare_context(state), {})
+
+    def test_noop_when_nonempty_without_system(self):
+        # prepare_context 不再经 reducer 前插（会追加到末尾/重复），由 agent_node 在
+        # LLM 调用点局部保证 System 首位；此处只断言 prepare_context 不触碰非空列表。
+        state = {'messages': [HumanMessage(content='hi')], 'conversation_id': 1, 'user_id': 1}
+        self.assertEqual(prepare_context(state), {})
+
+
+class AgentNodeSystemPromptTest(TestCase):
+    """修复 gap 4（round 2）：agent_node 端到端确保 LLM 收到 System 在首位的消息。"""
+
+    def test_llm_receives_system_prompt_first(self):
+        state = AgentState(
+            messages=[HumanMessage(content='你好')],
+            conversation_id=1, user_id=1, tool_rounds=0,
+            token_usage={'input_tokens': 0, 'output_tokens': 0, 'total_tokens': 0, 'cache_read_tokens': 0},
+            context_summary=None, context_compact_count=0, model='fast',
+        )
+        capturing = _CapturingAIModel()
+        with patch('myapp.services.ai_agent.agent_graph.get_fast_llm', return_value=capturing):
+            result = asyncio.run(agent_node(state))
+        self.assertIsNotNone(capturing.captured)
+        self.assertIsInstance(capturing.captured[0], SystemMessage)
+        self.assertEqual(capturing.captured[0].content, SYSTEM_PROMPT)
+        self.assertIsInstance(capturing.captured[-1], HumanMessage)
+        self.assertEqual(capturing.captured[-1].content, '你好')
+        # 持久化 messages 通道未被改动（agent_node 返回的仍是本轮响应）
+        self.assertEqual(len(result['messages']), 1)
 
 
 class ApprovalReuseTest(TestCase):

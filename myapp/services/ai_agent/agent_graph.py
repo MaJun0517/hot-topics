@@ -132,6 +132,10 @@ async def agent_node(state: AgentState) -> dict:
         soft_tokens=settings.AI_CONTEXT_SOFT_TOKENS, hard_tokens=settings.AI_CONTEXT_HARD_TOKENS,
         max_messages=settings.AI_MAX_MESSAGES_PER_CONVERSATION or 0,
     )
+    # System 提示词保证（LLM 调用点局部前插，不经 reducer，避免追加到末尾/重复）：
+    # 每次调用都确保 LLM 收到 System 在首位的消息序列，持久化 messages 通道保持不变。
+    if not messages or not isinstance(messages[0], SystemMessage):
+        messages = [SystemMessage(content=SYSTEM_PROMPT)] + list(messages)
     response = await bound.ainvoke(messages)
     usage = response.usage_metadata or {}
     prev = state.get('token_usage') or {}
@@ -250,11 +254,9 @@ async def tools_node(state: AgentState) -> dict:
 
 
 def prepare_context(state):
-    """保证 System 提示词在首位；已存在则不重复注入（幂等）。"""
+    """仅当对话为空时注入 System 提示词；非空不触碰（避免经 reducer 追加导致乱序/重复）。"""
     msgs = state.get('messages') or []
-    if not msgs or not isinstance(msgs[0], SystemMessage):
-        return {'messages': [SystemMessage(content=SYSTEM_PROMPT)] + list(msgs)}
-    return {}
+    return {'messages': [SystemMessage(content=SYSTEM_PROMPT)]} if not msgs else {}
 
 
 def build_agent_graph(checkpointer=None):

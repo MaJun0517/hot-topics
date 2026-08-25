@@ -71,6 +71,13 @@ def generate_chart(prompt: str) -> dict:
     return _generate_chart(prompt)
 
 
+@tool
+def export_report(format: str, platform: str | None = None, top_n: int = 50) -> dict:
+    """导出热点报告 Excel 文件，返回 {_report: {format, total, filename, download_url}}。format=文件格式（目前仅 excel），platform=平台 slug 过滤，top_n=取前 N 条（默认 50）。"""
+    from myapp.services.ai_agent.report import export_report as _export_report
+    return _export_report(format=format, platform=platform, top_n=top_n)
+
+
 _TOOL_SPECS = {
     'query_hot_topics': 'read',
     'get_rising_topics': 'read',
@@ -82,10 +89,12 @@ _TOOL_SPECS = {
     'platform_search': 'read',            # 调研：平台搜索
     'rss_read': 'read',                   # 调研：RSS/Atom 读取
     'generate_chart': 'read',             # 图表：ECharts 白名单校验
+    'export_report': 'confirm_write',     # 写：导出 Excel 报告文件 → 需确认
 }
 
 TOOLS = [query_hot_topics, get_rising_topics, get_collection_status, get_trend_overview,
-         trigger_refresh, push_feishu, web_lookup, platform_search, rss_read, generate_chart]
+         trigger_refresh, push_feishu, web_lookup, platform_search, rss_read, generate_chart,
+         export_report]
 
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 

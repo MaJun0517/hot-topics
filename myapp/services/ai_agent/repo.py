@@ -131,7 +131,7 @@ def messages_to_langchain(messages):
 def get_user_daily_usage(user_id: int) -> dict:
     """当日用量（北京时间零点切日）。"""
     from myapp.utils.helpers import beijing_day_start  # 本文件随任务提供；若未存在则内联计算
-    today = beijing_day_start()
+    today = timezone.make_aware(beijing_day_start(), timezone.UTC)
     token_total = (AiUsage.objects.filter(user_id=user_id, created_at__gte=today)
                    .aggregate(t=Sum('total_tokens'))['t'] or 0)
     request_count = (AiMessage.objects.filter(conversation__user_id=user_id, role='user', created_at__gte=today)

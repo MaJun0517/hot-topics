@@ -57,3 +57,25 @@ class RepoTest(TestCase):
         resolved = resolve_approval(a.id, self.u.id, approved=True)
         self.assertEqual(resolved.status, AiApproval.Status.APPROVED)
         self.assertIsNone(get_pending_approval(c.id))
+
+    def test_daily_usage_boundary(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from myapp.models import AiUsage
+        from myapp.services.ai_agent.repo import get_user_daily_usage
+        from myapp.utils.helpers import beijing_day_start
+
+        day_start = beijing_day_start()  # 北京时间今天 00:00 的 UTC naive 瞬间
+        before = timezone.make_aware(day_start - timedelta(minutes=1), timezone.UTC)  # 北京昨天 23:59
+        after = timezone.make_aware(day_start, timezone.UTC)  # 北京今天 00:00
+        older = AiUsage.objects.create(user=self.u, model='fast', total_tokens=100)
+        today = AiUsage.objects.create(user=self.u, model='fast', total_tokens=50)
+        # auto_now_add 会在 create 时忽略显式传入的 created_at（Django pre_save 强制 timezone.now()），
+        # 因此用 queryset.update() 直接钉住 DB 时间戳，绕过 save()/pre_save。
+        AiUsage.objects.filter(pk=older.pk).update(created_at=before)
+        AiUsage.objects.filter(pk=today.pk).update(created_at=after)
+        usage = get_user_daily_usage(self.u.id)
+        self.assertEqual(usage['total_tokens'], 50)  # 只有今天(北京 00:00)的行计入
+        self.assertEqual(usage['request_count'], 0)  # 无 user 消息，请求数应为 0

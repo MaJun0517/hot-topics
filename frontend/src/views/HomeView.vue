@@ -2,6 +2,8 @@
   <div class="home-layout">
     <!-- 左栏：主要内容 -->
     <div class="main-col">
+      <!-- 上升话题 -->
+      <RisingTopics />
       <!-- 平台大标签 -->
       <PlatformTabs
         :platforms="platforms"
@@ -46,6 +48,7 @@ import PlatformTabs from '../components/PlatformTabs.vue'
 import ArticleList from '../components/ArticleList.vue'
 import FeedGrid from '../components/FeedGrid.vue'
 import TrendSidebar from '../components/TrendSidebar.vue'
+import RisingTopics from '../components/RisingTopics.vue'
 
 const route = useRoute()
 const router = useRouter()

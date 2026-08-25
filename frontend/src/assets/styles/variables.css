@@ -1,31 +1,34 @@
-/* 每日热点 — 明亮冷色主题（天蓝 × 青） */
+/* 每日热点 v2 — 白底冷色设计令牌
+   主色 #2563EB · 背景 #F6F8FB · 卡片 #FFF · 文字 #17233D
+   AI 点缀 #7C3AED · 边框 #E3E9F2 · 字体 system-ui/PingFang */
 :root {
-  --bg-primary: #eef6ff;          /* 冰蓝白页面背景 */
+  --bg-primary: #f6f8fb;          /* 页面背景（冷白） */
   --bg-secondary: #ffffff;
   --bg-card: #ffffff;
-  --bg-card-hover: #e3f2ff;       /* 浅天蓝卡片 hover */
-  --bg-header: #ffffff;
-  --bg-footer: #075985;           /* 深天蓝页脚 */
+  --bg-card-hover: #f1f5f9;       /* 浅灰蓝卡片 hover */
+  --bg-header: rgba(255, 255, 255, 0.92);
+  --bg-footer: #17233d;           /* 深藏青页脚 */
 
-  --text-primary: #0b2a5b;        /* 深蓝墨正文 */
-  --text-secondary: #3d5a80;      /* 冷灰蓝次要文字 */
-  --text-muted: #7d97b5;          /* 浅冷灰蓝弱化文字 */
-  --border-color: #d3e4f5;        /* 冰蓝边框 */
+  --text-primary: #17233d;        /* 墨蓝正文 */
+  --text-secondary: #475569;      /* 冷灰次要文字 */
+  --text-muted: #94a3b8;          /* 浅灰弱化文字 */
+  --border-color: #e3e9f2;        /* 冷灰蓝边框 */
 
-  --color-accent: #0ea5e9;        /* 天蓝主强调 */
-  --color-accent-strong: #0284c7; /* 深天蓝（hover / 激活） */
+  --color-accent: #2563eb;        /* 主强调（蓝） */
+  --color-accent-strong: #1d4ed8; /* 深蓝（hover / 激活） */
   --color-cyan: #06b6d4;          /* 青色点缀 */
+  --color-ai: #7c3aed;            /* AI 点缀（紫） */
 
-  --shadow-card: 0 1px 4px rgba(14, 165, 233, 0.08);
-  --shadow-card-hover: 0 4px 16px rgba(14, 165, 233, 0.16);
+  --shadow-card: 0 1px 4px rgba(37, 99, 235, 0.06);
+  --shadow-card-hover: 0 4px 16px rgba(37, 99, 235, 0.12);
 
-  --tab-active-bg: #0ea5e9;
+  --tab-active-bg: #2563eb;
   --tab-active-text: #ffffff;
   --tab-inactive-bg: #ffffff;
-  --tab-inactive-text: #3d5a80;
-  --tab-inactive-border: #d3e4f5;
+  --tab-inactive-text: #475569;
+  --tab-inactive-border: #e3e9f2;
 
-  --header-shadow: 0 1px 3px rgba(14, 165, 233, 0.10);
+  --header-shadow: 0 1px 3px rgba(23, 35, 61, 0.06);
 
   --radius-card: 12px;
   --radius-tab: 20px;

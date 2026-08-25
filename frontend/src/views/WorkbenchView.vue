@@ -13,7 +13,25 @@
       <div class="chat-head">
         <div class="head-title">
           {{ currentConv ? currentConv.title : 'AI 工作台' }}
-          <span v-if="usage" class="usage">{{ usage.request_count }} 请求 · {{ fmtTokens(usage.total_tokens) }}</span>
+          <button class="usage-toggle" @click="showUsage = !showUsage">📊 用量</button>
+        </div>
+        <div v-if="showUsage" class="usage-panel">
+          <template v-if="usage">
+            <div class="usage-totals">
+              <span>{{ fmtTokens(usage.totals?.total_tokens) }} tokens 合计</span>
+              <span>{{ fmtTokens(usage.totals?.input_tokens) }} 输入</span>
+              <span>{{ fmtTokens(usage.totals?.output_tokens) }} 输出</span>
+              <span v-if="usage.totals?.cache_read_tokens">{{ fmtTokens(usage.totals.cache_read_tokens) }} 缓存</span>
+            </div>
+            <div v-if="usage.by_day?.length" class="usage-days">
+              <div v-for="d in usage.by_day.slice(-7)" :key="d.date" class="usage-day">
+                <span class="usage-day-label">{{ d.date.slice(5) }}</span>
+                <div class="usage-day-bar"><div class="usage-day-fill" :style="{ width: dayPct(d.total) }"></div></div>
+                <span class="usage-day-val">{{ fmtTokens(d.total) }}</span>
+              </div>
+            </div>
+          </template>
+          <div v-else class="usage-empty">暂无用量数据</div>
         </div>
       </div>
       <MessageList
@@ -51,6 +69,7 @@ const streaming = ref(false)
 const loadingConvs = ref(false)
 const errorMsg = ref('')
 const usage = ref(null)
+const showUsage = ref(false)
 
 let seq = 0
 const nextId = () => `local_${++seq}`
@@ -58,6 +77,11 @@ const nextId = () => `local_${++seq}`
 function fmtTokens(n) {
   if (n == null) return ''
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k tokens` : `${n} tokens`
+}
+
+function dayPct(total) {
+  const max = Math.max(...(usage.value?.by_day || []).map(d => d.total || 0), 1)
+  return Math.max(2, Math.round(((total || 0) / max) * 100)) + '%'
 }
 
 // --------- 会话管理 ---------
@@ -270,9 +294,69 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
 }
-.usage {
+.usage-toggle {
   font-size: 12px;
   font-weight: 400;
+  color: var(--text-secondary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  padding: 2px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.usage-toggle:hover {
+  border-color: var(--color-ai);
+  color: var(--color-ai);
+}
+.usage-panel {
+  margin-top: 10px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.usage-totals {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+.usage-days {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.usage-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+.usage-day-label {
+  width: 38px;
+  color: var(--text-muted);
+  text-align: right;
+}
+.usage-day-bar {
+  flex: 1;
+  height: 8px;
+  background: var(--bg-card);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.usage-day-fill {
+  height: 100%;
+  background: var(--color-ai);
+  border-radius: 4px;
+}
+.usage-day-val {
+  width: 60px;
+  color: var(--text-secondary);
+}
+.usage-empty {
+  font-size: 12px;
   color: var(--text-muted);
 }
 .error-banner {

@@ -12,20 +12,15 @@ const routes = [
     component: () => import('../views/DetailView.vue'),
   },
   {
-    path: '/workbench',
-    name: 'workbench',
+    path: '/ai',
+    name: 'ai-workbench',
     component: () => import('../views/WorkbenchView.vue'),
     meta: { requiresAuth: true },
   },
   {
-    path: '/about',
-    name: 'about',
-    component: () => import('../views/AboutView.vue'),
-  },
-  {
-    path: '/contact',
-    name: 'contact',
-    component: () => import('../views/ContactView.vue'),
+    path: '/collection',
+    name: 'collection',
+    component: () => import('../views/CollectionView.vue'),
   },
   {
     path: '/:pathMatch(.*)*',
@@ -39,7 +34,7 @@ const router = createRouter({
   routes,
 })
 
-// 需要登录的路由：未登录跳回首页（登录弹窗由首页触发）
+// 需要登录的路由：未登录跳回首页（登录弹窗由首页/顶栏触发）
 router.beforeEach((to) => {
   if (to.meta?.requiresAuth && !localStorage.getItem('auth_token')) {
     return { name: 'home' }

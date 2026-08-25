@@ -101,7 +101,7 @@ onMounted(fetchTrends)
   color: var(--text-primary);
   padding-bottom: 14px;
   margin-bottom: 14px;
-  border-bottom: 2px solid var(--border-color);
+  border-bottom: 2px solid var(--color-ai);
 }
 .sidebar-icon {
   font-size: 20px;

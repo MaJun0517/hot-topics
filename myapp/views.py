@@ -138,9 +138,8 @@ def analyze_articles(request):
 
 
 @api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
 def collection_status(request):
-    """采集状态聚合：源健康 + 上升话题（P3 采集状态页数据源）"""
+    """采集状态聚合：源健康 + 上升话题（P3 采集状态页数据源，公开）"""
     sources = Source.objects.select_related('platform').filter(is_active=True).order_by('sort_order')
     rising = ingest.detect_rising_topics(top_n=10)
     return Response({

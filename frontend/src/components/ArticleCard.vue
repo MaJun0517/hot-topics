@@ -13,6 +13,8 @@
         <router-link :to="`/article/${article.id}`">
           {{ article.title }}
         </router-link>
+        <span v-if="article.hot_level === 5" class="hot-badge hot-burst">💥 爆</span>
+        <span v-else-if="article.hot_level === 3" class="hot-badge hot-hot">🔥 热</span>
       </h3>
       <p class="card-summary" v-if="article.summary">{{ article.summary }}</p>
       <div class="ai-tags" v-if="article.ai_keywords?.length">
@@ -92,6 +94,24 @@ function formatTime(dateStr) {
   line-height: 1.4;
   margin-bottom: 4px;
   color: var(--text-primary);
+}
+.hot-badge {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  margin-left: 6px;
+  vertical-align: 2px;
+  font-weight: 600;
+}
+.hot-burst {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+.hot-hot {
+  background: #fff7ed;
+  color: #ea580c;
+  border: 1px solid #fed7aa;
 }
 .card-title a:hover {
   text-decoration: underline;

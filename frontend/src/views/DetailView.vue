@@ -46,6 +46,35 @@
           </div>
         </div>
 
+        <!-- 热度轨迹 -->
+        <div v-if="trajectory.length >= 2" class="trajectory-block">
+          <div class="trajectory-head">
+            <span class="ai-icon">📈</span>
+            <span>热度轨迹</span>
+            <span class="trajectory-trend" :class="trendClass">
+              {{ trendText }}
+            </span>
+          </div>
+          <svg class="trajectory-svg" viewBox="0 0 300 60" preserveAspectRatio="none">
+            <polyline
+              :points="points"
+              fill="none"
+              stroke="#2563eb"
+              stroke-width="2"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+            <circle
+              v-for="(p, i) in svgPoints"
+              :key="i"
+              :cx="p.x"
+              :cy="p.y"
+              r="2.5"
+              fill="#2563eb"
+            />
+          </svg>
+        </div>
+
         <a
           v-if="article.source_url"
           :href="article.source_url"
@@ -75,6 +104,40 @@ const hasAiAnalysis = computed(() =>
   article.value?.ai_sentiment ||
   article.value?.ai_summary
 )
+
+const trajectory = computed(() => article.value?.heat_trajectory || [])
+
+const svgPoints = computed(() => {
+  const t = trajectory.value
+  if (t.length < 2) return []
+  const heats = t.map(p => p.heat)
+  const min = Math.min(...heats)
+  const max = Math.max(...heats)
+  const range = max - min || 1
+  const W = 300
+  const H = 60
+  return t.map((p, i) => ({
+    x: (i / (t.length - 1)) * W,
+    y: H - 6 - ((p.heat - min) / range) * (H - 12),
+  }))
+})
+
+const points = computed(() => svgPoints.value.map(p => `${p.x},${p.y}`).join(' '))
+
+const trendClass = computed(() => {
+  const t = trajectory.value
+  if (t.length < 2) return 'flat'
+  const first = t[0].heat
+  const last = t[t.length - 1].heat
+  if (last > first * 1.05) return 'up'
+  if (last < first * 0.95) return 'down'
+  return 'flat'
+})
+
+const trendText = computed(() => {
+  const map = { up: '▲ 上升', down: '▼ 下降', flat: '— 平稳' }
+  return map[trendClass.value]
+})
 
 function sentimentLabel(s) {
   const map = { positive: '😊 正面', negative: '😟 负面', neutral: '😐 中性' }
@@ -239,5 +302,43 @@ onMounted(async () => {
   line-height: 1.7;
   color: var(--text-secondary);
   margin-top: 4px;
+}
+.trajectory-block {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 24px;
+}
+.trajectory-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 10px;
+}
+.trajectory-trend {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 8px;
+  margin-left: 4px;
+}
+.trajectory-trend.up {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.trajectory-trend.down {
+  background: #eff6ff;
+  color: #2563eb;
+}
+.trajectory-trend.flat {
+  background: var(--bg-primary);
+  color: var(--text-muted);
+}
+.trajectory-svg {
+  width: 100%;
+  height: 60px;
 }
 </style>

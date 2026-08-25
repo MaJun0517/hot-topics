@@ -6,30 +6,39 @@
         {{ creating ? '…' : '＋ 新建' }}
       </button>
     </div>
+    <input
+      v-model="query"
+      class="conv-search"
+      type="search"
+      placeholder="搜索会话…"
+    />
     <div class="conv-list">
       <div
-        v-for="c in conversations"
+        v-for="c in filtered"
         :key="c.id"
         class="conv-item"
         :class="{ active: c.id === currentId }"
         @click="$emit('select', c)"
         @dblclick="startRename(c)"
       >
-        <span class="conv-title">{{ c.title }}</span>
+        <span class="conv-main">
+          <span class="conv-title">{{ c.title }}</span>
+          <span class="conv-time">{{ relativeTime(c.updated_at) }}</span>
+        </span>
         <span class="conv-ops">
           <button class="op" title="重命名" @click.stop="startRename(c)">✏️</button>
           <button class="op op-danger" title="删除" @click.stop="handleDelete(c)">🗑</button>
         </span>
       </div>
-      <div v-if="conversations.length === 0 && !loading" class="conv-empty">
-        还没有会话，点「新建」开始
+      <div v-if="filtered.length === 0 && !loading" class="conv-empty">
+        {{ conversations.length === 0 ? '还没有会话，点「新建」开始' : '无匹配会话' }}
       </div>
     </div>
   </aside>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 
 const props = defineProps({
   conversations: { type: Array, default: () => [] },
@@ -40,6 +49,26 @@ const props = defineProps({
 const emit = defineEmits(['select', 'create', 'rename', 'delete'])
 
 const creating = ref(false)
+const query = ref('')
+
+const filtered = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return props.conversations
+  return props.conversations.filter(c => (c.title || '').toLowerCase().includes(q))
+})
+
+function relativeTime(iso) {
+  if (!iso) return ''
+  const diff = Date.now() - new Date(iso).getTime()
+  const min = Math.floor(diff / 60000)
+  if (min < 1) return '刚刚'
+  if (min < 60) return `${min} 分钟前`
+  const hr = Math.floor(min / 60)
+  if (hr < 24) return `${hr} 小时前`
+  const day = Math.floor(hr / 24)
+  if (day < 30) return `${day} 天前`
+  return new Date(iso).toLocaleDateString('zh-CN')
+}
 
 async function handleCreate() {
   creating.value = true
@@ -102,6 +131,20 @@ function handleDelete(c) {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.conv-search {
+  margin: 4px 10px 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  outline: none;
+  width: calc(100% - 20px);
+}
+.conv-search:focus {
+  border-color: var(--color-accent);
+}
 .conv-list {
   padding: 8px;
 }
@@ -116,6 +159,12 @@ function handleDelete(c) {
   margin-bottom: 4px;
   transition: background 0.15s;
 }
+.conv-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
 .conv-item:hover {
   background: var(--bg-card-hover);
 }
@@ -129,6 +178,10 @@ function handleDelete(c) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.conv-time {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 .conv-ops {
   display: flex;

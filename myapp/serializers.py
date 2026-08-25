@@ -76,8 +76,22 @@ class HotArticleListSerializer(serializers.ModelSerializer):
 
 
 class HotArticleDetailSerializer(HotArticleListSerializer):
+    heat_trajectory = serializers.SerializerMethodField()
+
     class Meta(HotArticleListSerializer.Meta):
-        fields = HotArticleListSerializer.Meta.fields + ['ai_summary', 'ai_summary_type']
+        fields = HotArticleListSerializer.Meta.fields + [
+            'ai_summary', 'ai_summary_type', 'heat_trajectory',
+        ]
+
+    def get_heat_trajectory(self, obj):
+        """热度轨迹：最近最多 30 条 HeatSnapshot（P3 详情页上升轨迹）。"""
+        from myapp.models import HeatSnapshot
+        snaps = (HeatSnapshot.objects.filter(article_id=obj.pk)
+                 .order_by('-captured_at')[:30])
+        return [
+            {'captured_at': s.captured_at.isoformat(), 'heat': s.heat}
+            for s in snaps
+        ][::-1]  # 时间正序
 
 
 # --------- Source 状态（采集状态页） ----------

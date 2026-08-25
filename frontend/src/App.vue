@@ -1,12 +1,7 @@
 <template>
-  <AppHeader />
-  <main class="page">
-    <router-view />
-  </main>
-  <AppFooter />
+  <MainLayout />
 </template>
 
 <script setup>
-import AppHeader from './components/AppHeader.vue'
-import AppFooter from './components/AppFooter.vue'
+import MainLayout from './components/MainLayout.vue'
 </script>

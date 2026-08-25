@@ -89,20 +89,34 @@ def platform_search(platform: str, keyword: str, limit: int = 5) -> dict:
     """按平台搜索公开接口：bilibili / v2ex。"""
     platform = (platform or '').lower()
     if platform == 'bilibili':
-        r = httpx.get('https://api.bilibili.com/x/web-interface/wbi/search/type',
-                      params={'search_type': 'video', 'keyword': keyword, 'page': 1},
-                      timeout=15)
-        if r.status_code != 200:
-            return {'items': [], 'error': f'HTTP {r.status_code}'}
-        data = (r.json().get('data') or {}).get('result') or []
+        try:
+            r = httpx.get('https://api.bilibili.com/x/web-interface/wbi/search/type',
+                          params={'search_type': 'video', 'keyword': keyword, 'page': 1},
+                          timeout=15)
+            if r.status_code != 200:
+                return {'items': [], 'error': f'HTTP {r.status_code}'}
+            body = r.json()
+        except ValueError:
+            return {'items': [], 'error': '非 JSON 响应'}
+        code = body.get('code')
+        if code != 0:
+            msg = body.get('message') or ''
+            return {'items': [], 'error': f'bilibili code {code}' + (f': {msg}' if msg else '')}
+        data = (body.get('data') or {}).get('result') or []
         return {'items': [{'title': _strip_tags(v.get('title')), 'url': f'https://www.bilibili.com/video/{v.get("bvid")}',
                            'author': v.get('author', '')} for v in data[:int(limit)]]}
     if platform == 'v2ex':
-        r = httpx.get('https://www.v2ex.com/api/topics/hot.json', timeout=15)
-        if r.status_code != 200:
-            return {'items': [], 'error': f'HTTP {r.status_code}'}
+        try:
+            r = httpx.get('https://www.v2ex.com/api/topics/hot.json', timeout=15)
+            if r.status_code != 200:
+                return {'items': [], 'error': f'HTTP {r.status_code}'}
+            body = r.json()
+        except ValueError:
+            return {'items': [], 'error': '非 JSON 响应'}
+        if not isinstance(body, list):
+            return {'items': [], 'error': '响应格式异常'}
         return {'items': [{'title': t.get('title'), 'url': t.get('url'),
-                           'replies': t.get('replies', 0)} for t in r.json()[:int(limit)]]}
+                           'replies': t.get('replies', 0)} for t in body[:int(limit)]]}
     return {'items': [], 'error': f'不支持的平台 {platform}'}
 
 

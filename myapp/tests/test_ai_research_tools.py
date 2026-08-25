@@ -22,6 +22,15 @@ class PlatformSearchTest(TestCase):
             result = get_tool('platform_search').invoke({'platform': 'bilibili', 'keyword': 'AI'})
         self.assertEqual(result['items'][0]['title'], '测试视频')
 
+    def test_bilibili_error_surfaces(self):
+        j = {'code': -403, 'message': '非法访问'}
+        fake = type('R', (), {'status_code': 200, 'json': lambda self: j})
+        with patch('myapp.services.ai_agent.tools.httpx.get', return_value=fake()):
+            result = get_tool('platform_search').invoke({'platform': 'bilibili', 'keyword': 'AI'})
+        self.assertEqual(result['items'], [])
+        self.assertIn('error', result)
+        self.assertIn('-403', result['error'])
+
 
 class RssReadTest(TestCase):
     def test_feed(self):

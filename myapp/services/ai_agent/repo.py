@@ -128,6 +128,15 @@ def messages_to_langchain(messages):
     return converted
 
 
+def create_token_usage(user_id=None, model='', conversation_id=None,
+                       input_tokens=0, output_tokens=0, total_tokens=0, cache_read_tokens=0) -> AiUsage:
+    """记录一次 LLM 用量（Task 12 将补充成本估算）。"""
+    from myapp.models import AiUsage
+    return AiUsage.objects.create(user_id=user_id, model=model, conversation_id=conversation_id,
+                                  input_tokens=input_tokens, output_tokens=output_tokens,
+                                  total_tokens=total_tokens, cache_read_tokens=cache_read_tokens)
+
+
 def get_user_daily_usage(user_id: int) -> dict:
     """当日用量（北京时间零点切日）。"""
     from myapp.utils.helpers import beijing_day_start  # 本文件随任务提供；若未存在则内联计算

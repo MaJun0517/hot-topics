@@ -1,0 +1,137 @@
+"""SSE 流式 — Django StreamingHttpResponse + 队列线程驱动异步 agent。
+
+设计：`stream_chat_sync` 是同步生成器；内部起线程跑 `asyncio.run(_run_agent_turn)`，
+把 SSE 字符串推入 queue，生成器逐个 yield。LangGraph `astream` 的 event 由回调转 SSE。
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import queue
+import threading
+from datetime import datetime
+
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+from myapp.services.ai_agent.agent_graph import get_agent_graph, _default_state
+from myapp.services.ai_agent.repo import add_message, create_token_usage, list_messages, messages_to_langchain
+
+
+def _sse(event: str, data: dict) -> str:
+    return f'data: {json.dumps({"event": event, **data}, ensure_ascii=False)}\n\n'
+
+
+async def _run_agent_turn(conversation_id: int, user_id: int, message: str, model: str, q: queue.Queue):
+    """异步跑一轮 agent，事件转 SSE 字符串入队。
+
+    confirm_write 工具触发 interrupt() 时，捕获 GraphInterrupt，发 approval_required
+    事件并停止（不发 done）；前端批准/拒绝后由 `stream_approval_resolve` 续跑。
+    """
+    from langgraph.errors import GraphInterrupt
+    try:
+        saved = add_message(conversation_id, 'user', message)
+        graph = await get_agent_graph()
+        state = _default_state(conversation_id, user_id)
+        state['model'] = model
+        history = messages_to_langchain(list_messages(conversation_id))
+        state['messages'] = history or [HumanMessage(content=message)]
+        config = {'configurable': {'thread_id': str(conversation_id)}}
+        interrupted = None
+        async for chunk in graph.astream(state, config=config, stream_mode='values'):
+            interrupted = chunk.get('interrupts') or interrupted
+            msgs = chunk.get('messages') or []
+            last = msgs[-1] if msgs else None
+            if isinstance(last, AIMessage) and last.content:
+                q.put(_sse('assistant_delta', {'delta': last.content, 'message_id': None}))
+            for tool_detail in _collect_tool_events(chunk):
+                q.put(_sse('tool', tool_detail))
+        if interrupted:
+            for payload in interrupted:
+                q.put(_sse('approval_required', payload))
+        else:
+            q.put(_sse('done', {'message_id': saved['id'], 'model': model}))
+        usage = chunk.get('token_usage') or {}
+        create_token_usage(user_id=user_id, model=model, conversation_id=conversation_id,
+                           input_tokens=usage.get('input_tokens', 0),
+                           output_tokens=usage.get('output_tokens', 0),
+                           total_tokens=usage.get('total_tokens', 0),
+                           cache_read_tokens=usage.get('cache_read_tokens', 0))
+    except GraphInterrupt:
+        q.put(_sse('approval_required', {'message': '等待确认'}))
+    except Exception as exc:
+        q.put(_sse('error', {'message': str(exc)}))
+    finally:
+        q.put(None)
+
+
+async def _resume_approval(conversation_id: int, user_id: int, approval_id: int, approve: bool, q: queue.Queue):
+    """批准/拒绝后以 Command(resume=...) 续跑被 interrupt 的图。"""
+    from langgraph.types import Command
+    from myapp.services.ai_agent.repo import resolve_approval
+    try:
+        resolved = resolve_approval(approval_id, user_id, approved=approve)
+        if not resolved:
+            q.put(_sse('error', {'message': '审批不存在或已处理'}))
+            return
+        graph = await get_agent_graph()
+        config = {'configurable': {'thread_id': str(conversation_id)}}
+        cmd = Command(resume={'approved': approve, 'note': '用户操作'})
+        async for chunk in graph.astream(cmd, config=config, stream_mode='values'):
+            msgs = chunk.get('messages') or []
+            last = msgs[-1] if msgs else None
+            if isinstance(last, AIMessage) and last.content:
+                q.put(_sse('assistant_delta', {'delta': last.content, 'message_id': None}))
+            for tool_detail in _collect_tool_events(chunk):
+                q.put(_sse('tool', tool_detail))
+        q.put(_sse('done', {'message_id': None, 'model': 'fast'}))
+    except Exception as exc:
+        q.put(_sse('error', {'message': str(exc)}))
+    finally:
+        q.put(None)
+
+
+def stream_approval_resolve_sync(conversation_id: int, user_id: int, approval_id: int, approve: bool):
+    """批准/拒绝的同步 SSE 生成器（类 stream_chat_sync）。"""
+    q: queue.Queue = queue.Queue()
+    def _runner():
+        asyncio.run(_resume_approval(conversation_id, user_id, approval_id, approve, q))
+    threading.Thread(target=_runner, daemon=True).start()
+    while True:
+        item = q.get()
+        if item is None:
+            break
+        yield item
+
+
+def _collect_tool_events(chunk: dict) -> list[dict]:
+    """从 agent 输出中提取工具事件（含 chart/report 富内容）。"""
+    events = []
+    msgs = chunk.get('messages') or []
+    for m in msgs:
+        artifact = getattr(m, 'artifact', None)
+        if isinstance(artifact, dict):
+            if 'tool' in artifact:
+                events.append({'tool_name': artifact['tool'].get('name'),
+                               'arguments': artifact['tool'].get('arguments'),
+                               'result': artifact['tool'].get('result'),
+                               'latency_ms': artifact['tool'].get('latency_ms'),
+                               'status': artifact['tool'].get('status')})
+            if 'chart' in artifact:
+                events.append({'chart': artifact['chart']})
+            if 'report' in artifact:
+                events.append({'report': artifact['report']})
+    return events
+
+
+def stream_chat_sync(conversation_id: int, user_id: int, message: str, model: str):
+    """同步 SSE 生成器：Django StreamingHttpResponse 直接消费。"""
+    q: queue.Queue = queue.Queue()
+    def _runner():
+        asyncio.run(_run_agent_turn(conversation_id, user_id, message, model, q))
+    t = threading.Thread(target=_runner, daemon=True)
+    t.start()
+    while True:
+        item = q.get()
+        if item is None:
+            break
+        yield item

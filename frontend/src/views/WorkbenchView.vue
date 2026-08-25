@@ -18,6 +18,7 @@
       </div>
       <MessageList
         :messages="messages"
+        :conversation-id="currentConv?.id"
         @resolve-approval="resolveApproval"
       />
       <div v-if="errorMsg" class="error-banner">⚠ {{ errorMsg }}</div>

@@ -68,6 +68,10 @@ function handleDelete(c) {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+  position: sticky;
+  top: 56px;
+  align-self: flex-start;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
 }
 .sidebar-head {
   display: flex;
@@ -99,8 +103,6 @@ function handleDelete(c) {
   cursor: not-allowed;
 }
 .conv-list {
-  flex: 1;
-  overflow-y: auto;
   padding: 8px;
 }
 .conv-item {

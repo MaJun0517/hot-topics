@@ -1,5 +1,5 @@
 <template>
-  <div ref="scrollEl" class="message-list">
+  <div class="message-list">
     <div v-if="messages.length === 0" class="empty-hint">
       向 AI 助手提问热点问题，例如「今天微博最热的话题是什么？」
     </div>
@@ -13,7 +13,7 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick } from 'vue'
+import { watch, nextTick } from 'vue'
 import ChatMessage from './ChatMessage.vue'
 
 const props = defineProps({
@@ -22,22 +22,19 @@ const props = defineProps({
 
 const emit = defineEmits(['resolve-approval'])
 
-const scrollEl = ref(null)
+// 用整页滚动（主页滚动条），不设内部滚动容器：新消息或 assistant 文本变化时滚到页底
+function scrollToBottom() {
+  nextTick().then(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight)
+  })
+}
 
-watch(
-  () => props.messages.length,
-  async () => {
-    await nextTick()
-    if (scrollEl.value) scrollEl.value.scrollTop = scrollEl.value.scrollHeight
-  },
-  { immediate: true }
-)
+watch(() => props.messages.length, scrollToBottom)
+watch(() => props.messages[props.messages.length - 1]?.content, scrollToBottom)
 </script>
 
 <style scoped>
 .message-list {
-  flex: 1;
-  overflow-y: auto;
   padding: 16px;
 }
 .empty-hint {

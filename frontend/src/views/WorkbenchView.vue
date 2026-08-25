@@ -245,11 +245,10 @@ onMounted(() => {
 <style scoped>
 .workbench {
   display: flex;
-  height: calc(100vh - 64px);
+  align-items: flex-start;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-card);
   background: var(--bg-card);
-  overflow: hidden;
 }
 .chat-main {
   flex: 1;

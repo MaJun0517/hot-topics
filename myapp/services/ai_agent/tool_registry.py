@@ -64,6 +64,13 @@ def rss_read(feed_url: str, limit: int = 10) -> dict:
     return tools.rss_read(feed_url, limit)
 
 
+@tool
+def generate_chart(prompt: str) -> dict:
+    """生成 ECharts 图表 option（严格白名单校验防注入），返回 {_chart: {title, type, option}}。"""
+    from myapp.services.ai_agent.chart import generate_chart as _generate_chart
+    return _generate_chart(prompt)
+
+
 _TOOL_SPECS = {
     'query_hot_topics': 'read',
     'get_rising_topics': 'read',
@@ -74,10 +81,11 @@ _TOOL_SPECS = {
     'web_lookup': 'read',                 # 调研：抓网页正文
     'platform_search': 'read',            # 调研：平台搜索
     'rss_read': 'read',                   # 调研：RSS/Atom 读取
+    'generate_chart': 'read',             # 图表：ECharts 白名单校验
 }
 
 TOOLS = [query_hot_topics, get_rising_topics, get_collection_status, get_trend_overview,
-         trigger_refresh, push_feishu, web_lookup, platform_search, rss_read]
+         trigger_refresh, push_feishu, web_lookup, platform_search, rss_read, generate_chart]
 
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 

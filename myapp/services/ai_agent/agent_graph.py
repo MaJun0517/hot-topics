@@ -278,29 +278,33 @@ def _pg_dsn(url: str) -> str:
     return _re.sub(r'^postgresql\+psycopg(?:2)?://', 'postgresql://', url)
 
 
-_graph = None
-_checkpointer = None
-_checkpointer_conn = None
+# 每个事件循环一份 graph + checkpointer 连接：流式接口在独立 daemon 线程里各跑一个
+# asyncio.run()，若共用单条 loop 绑定的 AsyncPostgresSaver 连接，第二路请求会命中
+# "Future attached to a different loop"（见 review IMPORTANT 3）。key 用 id(loop)，
+# 值存 loop 引用以识别 id 复用（防死循环残留连接被误用）。
+_loop_graphs: dict[int, tuple] = {}  # id(loop) -> (graph, conn, loop_ref)
 
 
 async def get_agent_graph():
-    global _graph, _checkpointer, _checkpointer_conn
-    if _graph is not None:
-        return _graph
+    loop = asyncio.get_running_loop()
+    key = id(loop)
+    entry = _loop_graphs.get(key)
+    if entry is not None and entry[2] is loop:
+        return entry[0]
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
     from langgraph.checkpoint.postgres._ainternal import AsyncConnection
-    _checkpointer_conn = await AsyncConnection.connect(_pg_dsn(settings.DATABASE_URL), autocommit=True, prepare_threshold=0)
-    _checkpointer = AsyncPostgresSaver(_checkpointer_conn)
-    await _checkpointer.setup()
-    _graph = build_agent_graph(_checkpointer)
-    return _graph
+    conn = await AsyncConnection.connect(_pg_dsn(settings.DATABASE_URL), autocommit=True, prepare_threshold=0)
+    checkpointer = AsyncPostgresSaver(conn)
+    await checkpointer.setup()
+    graph = build_agent_graph(checkpointer)
+    _loop_graphs[key] = (graph, conn, loop)
+    return graph
 
 
 async def close_agent_graph():
-    global _graph, _checkpointer, _checkpointer_conn
-    if _checkpointer_conn is not None:
+    for key, (_graph, conn, _loop) in list(_loop_graphs.items()):
         try:
-            await _checkpointer_conn.close()
+            await conn.close()
         except Exception:
             pass
-    _graph = _checkpointer = _checkpointer_conn = None
+    _loop_graphs.clear()

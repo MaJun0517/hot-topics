@@ -9,13 +9,28 @@
 | /api/articles/<id>/ | GET | 无 | 文章详情（含 ai_keywords/sentiment/summary） |
 | /api/trends/ | GET | 无 | AI 趋势概览（关键词云+情感分布+LLM摘要+Top5文章） |
 | /api/trends/?platform=weibo | GET | 无 | 单平台趋势概览 |
-| /api/collection-status/ | GET | Token | 采集状态（源健康 + 上升话题，返回 {sources, rising_topics}） |
+| /api/collection-status/ | GET | 无 | 采集状态（源健康 + 上升话题，返回 {sources, rising_topics}） |
 | /api/refresh/ | POST | Token | 一键刷新（ingest.run_refresh()：抓取→AI分析(含LLM)→飞书推送，进程内） |
 | /api/analyze/ | POST | Token | 触发 AI 分析（?llm=1 或 body.llm=true 时含 LLM 摘要） |
 | /api/auth/register/ | POST | 无 | 注册 |
 | /api/auth/login/ | POST | 无 | 登录 |
 | /api/auth/logout/ | POST | Token | 退出 |
 | /api/auth/me/ | GET | Token | 当前用户信息 |
+
+### AI 工作台（匿名可用，登录可选）
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| /api/ai/conversations/ | GET/POST | 会话列表 / 新建 |
+| /api/ai/conversations/<id>/ | PUT/DELETE | 重命名 / 删除（+ checkpoint 清理） |
+| /api/ai/conversations/<id>/messages/ | GET | 消息列表 |
+| /api/ai/conversations/<id>/stream/ | POST | SSE 流式对话（body `{message, model}`；事件 `assistant_delta/tool/chart/report/approval_required/done/error`） |
+| /api/ai/conversations/<id>/pending-approval/ | GET | 待确认审批 |
+| /api/ai/approvals/<id>/resolve/ | POST | 批准/拒绝（body `{"approve": bool}`，SSE 续跑） |
+| /api/ai/reports/download/<filename>/ | GET | 报告下载（xlsx 白名单防穿越） |
+| /api/ai/usage/summary/?days=30 | GET | 用量汇总（totals + by_day） |
+
+> 未登录（无 Token）请求落到 `guest` 用户作用域；`/api/articles/<id>/` 详情含 `heat_trajectory`（热度轨迹）。
 
 分页默认 page_size=10（`page_size` 参数可调，上限 100）。文章列表支持 `?platform=`、`?q=`（标题/摘要搜索）、`?ordering=`（heat_score/published_at/created_at）。
 

@@ -63,14 +63,14 @@ cd frontend && npm run dev                                    # 前端（端口 
 ## 测试 & 代码检查
 
 ```bash
-# 全部测试（66 个：模型 / API / 采集后端池 / 热榜解析 / 编排 upsert / 上升话题 / 源驱动 fetch）
+# 全部测试（122 个：模型 / API / 采集后端池 / 热榜解析 / 编排 upsert / 上升话题 / 源驱动 fetch / AI 工作台）
 .venv\Scripts\python.exe manage.py test myapp.tests
 
 # 单个测试类（如解析 likedCount 的"万"格式）
 .venv\Scripts\python.exe manage.py test myapp.tests.test_collectors_base.ParseLikedCountTest
 
-# 单个测试方法
-.venv\Scripts\python.exe manage.py test myapp.tests.test_api.PlatformAPITest.test_list_platforms
+# AI 工作台测试（审批流 E2E / 多轮对话 / SSE 端点）
+.venv\Scripts\python.exe manage.py test myapp.tests.test_ai_api.AiApprovalE2ETest myapp.tests.test_ai_agent_multi_turn
 
 # 后端 Lint（ruff，requirements.txt 未含，需 python -m pip install ruff）
 .venv\Scripts\python.exe -m ruff check myapp/ myproject/
@@ -101,6 +101,19 @@ cd frontend && npm run build
 - 位于首页标题栏（平台图标和标题右侧），不在 header 中
 - 点击触发 `/api/refresh/` → 抓取 + AI 分析 + 飞书推送 → 自动刷新页面
 
-### 导航
-- Header：Logo + 首页链接 + 刷新 + 登录/注册（固定明亮冷色主题，无暗模式）
-- Footer：关于 + 联系 + 版权信息
+### 导航（App Shell）
+- 左导航：热点浏览（/）· AI 工作台（/ai）· 采集状态（/collection）
+- 顶栏：页面标题 + 刷新 + 登录/注册（或用户菜单）；移动端侧栏折叠（汉堡按钮）
+- 全站匿名可用；登录可选（AI 工作台会话归属个人账号）
+
+## AI 工作台开发
+
+- **前端**：`frontend/src/views/WorkbenchView.vue` + `components/chat/*`（会话侧栏/消息流/工具卡/审批卡/图表卡/报告卡/输入框）；SSE 客户端在 `frontend/src/api/ai.js`（fetch + ReadableStream，POST 带 Token 头，未登录不带头）。
+- **冒烟**（需 `.env` 配 `DEEPSEEK_API_KEY`）：
+  ```bash
+  curl -N -H "Authorization: Token <token>" -H "Content-Type: application/json" \
+    -X POST http://localhost:8000/api/ai/conversations/1/stream/ \
+    -d '{"message":"今天微博最热的话题是什么？","model":"fast"}'
+  ```
+  观察 `assistant_delta` / `tool` / `done`；写工具触发 `approval_required` → `POST /api/ai/approvals/:id/resolve/ {"approve":true}` 续跑。
+- **要点**：Windows 下流式协程用 `SelectorEventLoop`（psycopg async 不兼容 Proactor）；每请求独立事件循环 + `close_loop_graph` 关连接；异步路径里同步 ORM 一律走 `_run_sync`（asyncio.to_thread），否则真实服务器抛 `SynchronousOnlyOperation`。

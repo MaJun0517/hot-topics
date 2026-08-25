@@ -2,16 +2,17 @@
 
 ## 概述
 
-多平台热点内容聚合 + AI 分析 + 飞书推送系统。抓取多平台热点数据（Source 源驱动 + 后端池采集），用 jieba 做关键词提取和情感分析，通过飞书机器人推送每日速报。
+多平台热点内容聚合 + AI 分析 + 对话式 AI 工作台 + 飞书推送系统。抓取多平台热点数据（Source 源驱动 + 后端池采集），用 jieba 做关键词提取和情感分析，AI 工作台提供对话式智能体（LangGraph + DeepSeek + SSE + 工具注册 + 类 Claude 写操作审批），通过飞书机器人推送每日速报。前端为 App Shell（左导航 + 顶栏 + 内容区），全站匿名可用，登录可选。
 
 ## 技术栈
 
 | 层级 | 技术 |
 |------|------|
 | 后端 | Django 6.0.6 · DRF · PostgreSQL 18（SQLite 已弃用） |
-| 前端 | Vue 3 · Vite · Pinia · Vue Router · axios |
-| 采集 | 后端池（Crawl4AI · Firecrawl · Agent-Reach · AnySearch）· ThreadPoolExecutor 并发 |
-| AI | jieba TF-IDF · 词典情感 · DeepSeek LLM |
+| 前端 | Vue 3 · Vite · Pinia · Vue Router · axios · ECharts · marked（App Shell 布局） |
+| 采集 | 后端池（Crawl4AI · Firecrawl · Agent-Reach · AnySearch · public_api）· ThreadPoolExecutor 并发 |
+| AI 分析 | jieba TF-IDF · 词典情感 · DeepSeek LLM |
+| AI 工作台 | LangGraph · langchain-openai · SSE · checkpoint-postgres |
 | 集成 | lark-cli（node.exe 直调）· 飞书 |
 
 ## 目录结构
@@ -25,21 +26,28 @@ hot-topics/
 │   ├── settings.py        # django-environ 从 .env 读配置；DATABASES = env.db()
 │   └── urls.py            # 根路由（/ → 5175, /admin/, /api/）
 ├── myapp/
-│   ├── models.py          # Platform + HotArticle + Source + HeatSnapshot
-│   ├── views.py           # API 端点（认证、刷新/AI 编排、趋势概览）
-│   ├── serializers.py     # DRF 序列化器
-│   ├── urls.py            # API 路由
+│   ├── models.py          # Platform + HotArticle + Source + HeatSnapshot + AiConversation/AiMessage/AiToolRun/AiUsage/AiApproval
+│   ├── views.py           # API 端点（认证、刷新/AI 编排、趋势概览、AI 工作台 REST/SSE）
+│   ├── serializers.py     # DRF 序列化器（含 HeatSnapshot 轨迹、AI 会话/消息）
+│   ├── urls.py            # API 路由（含 /api/ai/*）
 │   ├── services/
-│   │   ├── collectors/   # 采集后端池：agent_reach/anysearch/crawl4ai/firecrawl + hotlist_parsers
+│   │   ├── collectors/    # 采集后端池：public_api/agent_reach/anysearch/crawl4ai/firecrawl + hotlist_parsers
+│   │   ├── ai_agent/      # AI 工作台：agent_graph / tool_registry / tools / chart / report / streaming / repo / deepseek / cost
 │   │   ├── ingest.py      # 编排层：fetch_all / analyze_all / run_refresh
 │   │   ├── feishu.py      # 飞书推送
-│   │   └── ai.py          # jieba + 情感 + LLM（配置读 settings）
+│   │   ├── ai.py          # jieba + 情感 + LLM（配置读 settings）
+│   │   └── trends.py      # 趋势概览聚合（views 薄包装调用）
 │   └── management/commands/
 │       ├── fetch_hot.py   # 薄包装 → ingest.fetch_all()
 │       ├── analyze_hot.py # 薄包装 → ingest.analyze_all()
 │       ├── seed_platforms.py # 幂等初始化平台
 │       └── seed_sources.py # 幂等初始化默认源
 └── frontend/              # Vue 3 + Vite（dev 端口 5175）
+    └── src/
+        ├── components/MainLayout.vue  # App Shell（左导航 + 顶栏）
+        ├── components/chat/           # AI 工作台聊天组件（消息/工具卡/审批卡/图表/报告）
+        ├── views/                     # HomeView / DetailView / WorkbenchView / CollectionView
+        └── api/                       # index.js（通用）+ ai.js（AI + SSE 流式客户端）
 ```
 
 ## 服务层职责
@@ -50,6 +58,15 @@ hot-topics/
 | `ingest.py` | 编排 | `fetch_all` / `analyze_all` / `run_refresh` 纯函数，API 视图进程内调用（无 subprocess 重入），为后台任务/定时采集预留边界 |
 | `feishu.py` | 推送 | 速报渲染 + lark-cli 路径探测 + 发送；`FEISHU_USER_ID` 从 settings 读 |
 | `ai.py` | 分析 | 关键词/情感/LLM；LLM 配置统一读 `settings.AI_LLM_*`（单一配置源） |
+| `ai_agent/` | AI 工作台 | LangGraph 图（`agent_graph.py`）+ 工具注册表（11 工具，`tool_registry.py`）+ SSE 流式（`streaming.py`，队列+线程）+ 会话/消息/用量仓储（`repo.py`）+ DeepSeek 封装（`deepseek.py`）+ 图表（`chart.py`）+ 报告导出（`report.py`）+ 成本（`cost.py`） |
+| `trends.py` | 趋势聚合 | `trend_overview(platform)` 从 views 抽取，供 API 与 AI 工具共用 |
+
+## AI 工作台
+
+- **数据流**：前端 `POST /api/ai/conversations/:id/stream/`（SSE）→ `streaming.py` 起线程跑 `asyncio.run`（SelectorEventLoop，Windows 兼容）→ LangGraph 图（DeepSeek fast/reason + 工具循环 + 上下文压缩）→ 事件 `assistant_delta / tool / chart / report / approval_required / done / error`。
+- **类 Claude 审批**：写工具（`trigger_refresh`/`push_feishu`/`export_report`）走 `interrupt()`，发 `approval_required` 事件 → 前端批准/拒绝 → `POST /api/ai/approvals/:id/resolve/` 续跑；审批幂等按 `_tool_call_id` 去重。
+- **匿名可用**：AI 端点无 `IsAuthenticated`，`_effective_user_id()` 对未登录落到 `guest` 用户作用域。
+- **会话持久化**：LangGraph checkpoint-postgres（`checkpoints`/`checkpoint_blobs`/`checkpoint_writes` 自建），thread_id = conversation_id；每请求独立事件循环 + 每循环连接（`close_loop_graph` 请求结束即关）。
 
 ## 数据模型
 
@@ -79,6 +96,16 @@ hot-topics/
 | ai_summary | TextField | LLM 趋势摘要 |
 | ai_summary_type | CharField(20) | 摘要类型（platform/cross），替代 `[Cross]` 前缀协议 |
 | ai_analyzed_at | DateTimeField | AI 分析时间 |
+
+### AI 工作台（5 表）
+
+| 模型 | 说明 |
+|------|------|
+| `AiConversation` | 会话（user FK、title、model 档位 fast/reason） |
+| `AiMessage` | 消息（role user/assistant/tool/system、content、tool_calls/tool_results/extra JSON） |
+| `AiToolRun` | 工具运行（tool_name、arguments/result JSON、status、latency_ms） |
+| `AiUsage` | LLM 用量（input/output/total/cache_read_tokens） |
+| `AiApproval` | 写操作审批（status pending/approved/rejected，`_tool_call_id` 幂等键） |
 
 ## 关键数据流
 

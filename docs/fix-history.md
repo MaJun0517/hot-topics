@@ -1,5 +1,24 @@
 # 已知问题 & 修复记录
 
+## 2026-08-25 P2/P3 工作台 & 前端重构
+
+| 问题 | 根因 | 修复 |
+|------|------|------|
+| 真实服务器 SSE 报 `SynchronousOnlyOperation` | 异步流式路径直接调同步 ORM，测试夹具设了 `DJANGO_ALLOW_ASYNC_UNSAFE=true` 掩盖 | streaming.py 所有异步路径的同步 ORM 包 `_run_sync`（asyncio.to_thread） |
+| `get_agent_graph()` 报 `settings.DATABASE_URL` 不存在 | settings 只有 `DATABASES = env.db()`，无该属性 | 新增 `_db_dsn()`：从 `DATABASE_URL` env 读，兜底从 settings.DATABASES 重建 |
+| psycopg async 报 `ProactorEventLoop` 不兼容 | Windows `asyncio.run` 默认 Proactor | 流式协程改用 `SelectorEventLoop`（`_run_async`） |
+| 审批挂起时发新消息 → DeepSeek 400（`insufficient tool messages`） | checkpoint 悬空 tool_call 被喂给 LLM | `_run_agent_turn` 开头检查 pending 审批，先处理再继续 |
+| 多轮对话消息重复 + 孤立工具消息（Critical） | `_run_agent_turn` 每轮把 DB 全量历史当图输入，reducer 叠加 checkpoint | 只传新用户消息，历史由 checkpoint 提供；真实两轮集成测试钉住 |
+| 审批恢复重放重复创建审批行 / 重跑前置读工具 | `interrupt()` 恢复从节点开头重放 | 审批按 `_tool_call_id` 幂等复用；工具执行按同键去重（`find_successful_run`） |
+| 上下文压缩后 System 提示词排在 recent 之后 / 首轮无 System 提示词 | `add_messages` 按 id 原位替换；prepare_context 空判断失效 | 系统提示词改在 agent_node LLM 调用处本地前置；压缩用全新 id 重建（reducer 级测试钉住） |
+| 每请求泄漏一条 Postgres 连接（跨事件循环） | 全局 checkpointer 连接绑定首个 loop | per-loop 图缓存 + `close_loop_graph` 请求结束关连接 |
+| SSE `interrupts` 键读不到 → 审批流失效 | langgraph 1.2.11 values 模式用 `__interrupt__` | 改读 `__interrupt__` + `payload.value`，删死代码 `except GraphInterrupt` |
+| 工具事件每个 state 快照重复推送 | values 模式每步全量快照 | `_collect_tool_events` 按 tool_call_id 去重 |
+| `_sse` 序列化 datetime 报错 | 工具结果含 datetime 无 default | `_sse` json.dumps 加 `default`（datetime→isoformat） |
+| 工作台/首页未登录点「AI 工作台」无反应 | 守卫静默重定向回首页 | 改匿名可用：后端 AI 端点去登录门槛，未登录落 guest 作用域 |
+| 前端批准按钮误判为拒绝 | MessageList re-emit 把 approve 布尔换成 approvalId | 修正事件透传 `(approval, approve)` |
+| collection-status 需登录 | 视图加了 IsAuthenticated | 去掉（公开页，规格未要求登录） |
+
 ## 2026-08-24 架构重构
 
 | 问题 | 修复 |

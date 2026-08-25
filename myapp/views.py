@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 import django_filters
+from django.conf import settings
 from django.db.models import Sum
 from django.http import FileResponse, StreamingHttpResponse
 from django.utils import timezone
@@ -23,6 +24,7 @@ from myapp.services.ai_agent.repo import (
     delete_conversation,
     list_messages,
     get_pending_approval,
+    get_user_daily_usage,
 )
 from myapp.services.ai_agent.streaming import stream_chat_sync, stream_approval_resolve_sync
 from myapp.serializers import (
@@ -256,6 +258,14 @@ def ai_stream(request, conversation_id):
     message = data.get('message', '').strip()
     if not message:
         return Response({'detail': '消息不能为空'}, status=400)
+    # IMPORTANT 5：强制每日用量上限（settings.AI_DAILY_REQUEST_LIMIT / AI_DAILY_TOKEN_LIMIT）
+    usage = get_user_daily_usage(request.user.id)
+    req_limit = settings.AI_DAILY_REQUEST_LIMIT
+    tok_limit = settings.AI_DAILY_TOKEN_LIMIT
+    if req_limit and usage['request_count'] >= int(req_limit):
+        return Response({'detail': '今日请求次数已达上限'}, status=429)
+    if tok_limit and usage['total_tokens'] >= int(tok_limit):
+        return Response({'detail': '今日 token 用量已达上限'}, status=429)
     model = data.get('model', 'fast')
     resp = StreamingHttpResponse(
         stream_chat_sync(conversation_id, request.user.id, message, model),
@@ -281,7 +291,8 @@ def ai_pending_approval(request, conversation_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def ai_approval_resolve(request, approval_id):
-    approve = bool((request.data or {}).get('approve', False))
+    # 仅接受 JSON 布尔 true；字符串 "false" 不应被 bool("false") 误判为 True
+    approve = (request.data or {}).get('approve') is True
     conv_id = AiApproval.objects.filter(pk=approval_id).values_list('conversation_id', flat=True).first()
     if not conv_id or not get_conversation(conv_id, request.user.id):
         return Response(status=404)
@@ -308,7 +319,10 @@ def ai_report_download(request, filename):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def ai_usage_summary(request):
-    days = int(request.query_params.get('days', 30))
+    try:
+        days = int(request.query_params.get('days', 30))
+    except (TypeError, ValueError):
+        days = 30
     since = timezone.now() - timezone.timedelta(days=days)
     rows = AiUsage.objects.filter(user_id=request.user.id, created_at__gte=since)
     totals = rows.aggregate(i=Sum('input_tokens'), o=Sum('output_tokens'),

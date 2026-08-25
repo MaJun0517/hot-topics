@@ -42,17 +42,44 @@ class StreamChatTest(TestCase):
         def fake_add_message(*a, **k):
             return {'id': 1}
 
-        def fake_m2l(*a, **k):
-            return []
-
         with patch('myapp.services.ai_agent.streaming.get_agent_graph', new=fake_get_graph), \
              patch('myapp.services.ai_agent.streaming.add_message', new=fake_add_message), \
-             patch('myapp.services.ai_agent.streaming.messages_to_langchain', new=fake_m2l), \
              patch('myapp.services.ai_agent.streaming.create_token_usage', new=lambda **k: None):
             chunks = list(s.stream_chat_sync(1, 1, 'hi', 'fast'))
         self.assertTrue(any('approval_required' in c for c in chunks))
         self.assertTrue(any('approval_id' in c for c in chunks))
         self.assertFalse(any('"done"' in c for c in chunks))
+
+    def test_run_agent_turn_passes_only_new_user_message(self):
+        # review CRITICAL 1：_run_agent_turn 只把本轮新用户消息作为图输入（带稳定 id），
+        # 不再重建整段历史；历史由 checkpoint 提供，避免多轮后消息重复。
+        import myapp.services.ai_agent.streaming as s
+        from langchain_core.messages import HumanMessage
+
+        captured = {}
+
+        class FakeGraph:
+            async def astream(self, state, config, stream_mode='values'):
+                captured['state'] = state
+                captured['config'] = config
+                yield {'messages': [], 'token_usage': {}}
+
+        async def fake_get_graph():
+            return FakeGraph()
+
+        def fake_add_message(*a, **k):
+            return {'id': 42}
+
+        with patch('myapp.services.ai_agent.streaming.get_agent_graph', new=fake_get_graph), \
+             patch('myapp.services.ai_agent.streaming.add_message', new=fake_add_message), \
+             patch('myapp.services.ai_agent.streaming.create_token_usage', new=lambda **k: None):
+            list(s.stream_chat_sync(1, 1, 'hi', 'fast'))
+        msgs = captured['state']['messages']
+        self.assertEqual(len(msgs), 1)
+        self.assertIsInstance(msgs[0], HumanMessage)
+        self.assertEqual(msgs[0].content, 'hi')
+        self.assertEqual(msgs[0].id, 'user_msg_1_42')
+        self.assertEqual(captured['config']['configurable']['thread_id'], '1')
 
     def test_tool_event_dedup(self):
         # stream_mode='values' 每步产完整快照，同一 ToolMessage（带 artifact）会重复出现；
@@ -75,12 +102,8 @@ class StreamChatTest(TestCase):
         def fake_add_message(*a, **k):
             return {'id': 1}
 
-        def fake_m2l(*a, **k):
-            return []
-
         with patch('myapp.services.ai_agent.streaming.get_agent_graph', new=fake_get_graph), \
              patch('myapp.services.ai_agent.streaming.add_message', new=fake_add_message), \
-             patch('myapp.services.ai_agent.streaming.messages_to_langchain', new=fake_m2l), \
              patch('myapp.services.ai_agent.streaming.create_token_usage', new=lambda **k: None):
             chunks = list(s.stream_chat_sync(1, 1, 'hi', 'fast'))
         tool_events = [c for c in chunks if '"event": "tool"' in c]

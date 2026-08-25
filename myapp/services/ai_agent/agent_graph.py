@@ -145,6 +145,18 @@ async def agent_node(state: AgentState) -> dict:
         'total_tokens': int(prev.get('total_tokens') or 0) + int(usage.get('total_tokens') or 0) + int(summary_usage.get('total_tokens') or 0),
         'cache_read_tokens': int(prev.get('cache_read_tokens') or 0) + int((usage.get('input_token_details') or {}).get('cache_read') or 0) + int(summary_usage.get('cache_read_tokens') or 0),
     }
+    # IMPORTANT 2：把 assistant 消息持久化并赋予稳定 id（基于 AiMessage pk），
+    # 使 GET messages 返回完整会话、且 RemoveMessage 压缩能真正 tombstone 旧消息。
+    conversation_id = int(state['conversation_id'])
+    tool_calls = getattr(response, 'tool_calls', None) or []
+    serialized_calls = [
+        {'name': t.get('name'), 'args': t.get('args') or t.get('arguments') or {},
+         'id': t.get('id') or f'call_{conversation_id}_{i}', 'type': t.get('type', 'tool_call')}
+        for i, t in enumerate(tool_calls)
+    ]
+    saved = await _run_sync(add_message, conversation_id, 'assistant', response.content or '',
+                            model=state.get('model') or 'fast', tool_calls=serialized_calls)
+    response.id = f'msg_{saved["id"]}'
     result = {'messages': [response], 'token_usage': token_usage}
     if compacted:
         # 移除状态里的全部旧消息（含 recent 原件），再以 System + 摘要 + 全新 id 的
@@ -176,15 +188,23 @@ def _find_approval(conversation_id, tool_name, arguments):
 async def _execute_one_tool(*, name, arguments, tool_call_id, conversation_id, user_id):
     """执行单个工具（类 Claude 审批）：read/auto_write 自动；confirm_write 走 interrupt() 确认。
 
+    返回 (ToolMessage, run_id, persist)：persist 表示 tools_node 是否要把该消息写入 AiMessage
+    （interrupt 重放去重跳过时 persist=False，避免 DB 出现重复 tool 记录）。
+
     已知限制：interrupt() 恢复时从节点开头重放，因此同一轮里排在 confirm_write 之前的
     read 工具会在恢复时被重复执行（重复 AiToolRun/AiMessage 记录、外部副作用重复触发）。
-    真正的修复需要把每个工具放在独立的 checkpoint 步骤中执行；此处不做处理（parked）。
+    这里用 _tool_call_id 去重：第一次执行时把 tool_call_id 记入 AiToolRun.arguments，
+    重放时发现同 (会话, 工具, 参数) 已有成功运行则跳过执行（review IMPORTANT 6）。
     """
     from myapp.services.ai_agent.tool_registry import get_tool_risk
-    from myapp.services.ai_agent.repo import create_approval
+    from myapp.services.ai_agent.repo import create_approval, find_successful_run
     from langgraph.types import interrupt
     risk = get_tool_risk(name)
     started = datetime.now(timezone.utc)
+
+    # 稳定键：把 tool_call_id 存入参数，供 interrupt 重放去重（首次即写入 run.arguments）
+    run_args = dict(arguments or {})
+    run_args['_tool_call_id'] = tool_call_id
 
     if risk == 'confirm_write':
         description = f'即将执行 {name}，参数：{_safe_json(arguments)}'
@@ -199,9 +219,21 @@ async def _execute_one_tool(*, name, arguments, tool_call_id, conversation_id, u
             'description': description,
         })
         if isinstance(decision, dict) and not decision.get('approved', False):
-            return (ToolMessage(content='用户拒绝执行该操作。', tool_call_id=tool_call_id, name=name), None)
+            return (ToolMessage(content='用户拒绝执行该操作。', tool_call_id=tool_call_id, name=name), None, True)
 
-    run = await _run_sync(create_tool_run, conversation_id, name, arguments)
+    # 去重：同一 (conversation, tool, args[含 _tool_call_id]) 已有成功运行 → 跳过重放
+    existing = await _run_sync(find_successful_run, conversation_id, name, run_args)
+    if existing is not None:
+        result = existing.result or {}
+        full = json.dumps(result, ensure_ascii=False, default=_json_default)
+        max_chars = int(settings.AI_TOOL_RESULT_MAX_CHARS)
+        content = full[:max_chars] + '\n…[工具结果过长已截断]' if len(full) > max_chars else full
+        artifact = {'tool': {'name': name, 'arguments': arguments, 'result': result,
+                             'latency_ms': existing.latency_ms, 'status': 'success'}}
+        return (ToolMessage(content=content, tool_call_id=tool_call_id, name=name, artifact=artifact),
+                None, False)
+
+    run = await _run_sync(create_tool_run, conversation_id, name, run_args)
     try:
         tool_instance = get_tool(name)
         if not tool_instance:
@@ -233,23 +265,26 @@ async def _execute_one_tool(*, name, arguments, tool_call_id, conversation_id, u
         content = json.dumps({'error': str(exc)}, ensure_ascii=False)
         artifact = {'tool': {'name': name, 'arguments': arguments, 'result': {'error': str(exc)},
                              'latency_ms': latency_ms, 'status': 'error'}}
-    return ToolMessage(content=content, tool_call_id=tool_call_id, name=name, artifact=artifact), run.id
+    return ToolMessage(content=content, tool_call_id=tool_call_id, name=name, artifact=artifact), run.id, True
 
 
 async def tools_node(state: AgentState) -> dict:
     last = state['messages'][-1]
     responses = []
     for call in (getattr(last, 'tool_calls', None) or []):
-        tm, run_id = await _execute_one_tool(
+        tm, run_id, persist = await _execute_one_tool(
             name=call.get('name'), arguments=call.get('args') or {},
             tool_call_id=call.get('id') or f'call_{len(responses)}',
             conversation_id=int(state['conversation_id']), user_id=int(state['user_id']),
         )
+        if persist:
+            saved = await _run_sync(add_message, int(state['conversation_id']), 'tool', tm.content,
+                                    extra={'tool_call_id': tm.tool_call_id, 'tool_name': call.get('name')})
+            # 稳定 id：基于 AiMessage pk，RemoveMessage 压缩才能正确 tombstone
+            tm.id = f'msg_{saved["id"]}'
+            if run_id:
+                await _run_sync(set_tool_run_message, run_id, saved['id'])
         responses.append(tm)
-        saved = await _run_sync(add_message, int(state['conversation_id']), 'tool', tm.content,
-                                extra={'tool_call_id': tm.tool_call_id, 'tool_name': call.get('name')})
-        if run_id:
-            await _run_sync(set_tool_run_message, run_id, saved['id'])
     return {'messages': responses, 'tool_rounds': int(state.get('tool_rounds', 0)) + 1}
 
 

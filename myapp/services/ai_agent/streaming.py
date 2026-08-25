@@ -15,7 +15,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from myapp.models import AiConversation
 from myapp.services.ai_agent.agent_graph import close_loop_graph, get_agent_graph, _default_state
-from myapp.services.ai_agent.repo import add_message, create_token_usage, list_messages, messages_to_langchain
+from myapp.services.ai_agent.repo import add_message, create_token_usage
 
 
 def _sse(event: str, data: dict) -> str:
@@ -35,8 +35,10 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
         graph = await get_agent_graph()
         state = _default_state(conversation_id, user_id)
         state['model'] = model
-        history = messages_to_langchain(list_messages(conversation_id))
-        state['messages'] = history or [HumanMessage(content=message)]
+        # 只把本轮新用户消息作为图输入；历史由 checkpoint（thread_id）提供，
+        # 经 add_messages reducer 追加，避免多轮后 id-less 重建导致消息重复
+        # （见 review CRITICAL 1）。
+        state['messages'] = [HumanMessage(content=message, id=f'user_msg_{conversation_id}_{saved["id"]}')]
         config = {'configurable': {'thread_id': str(conversation_id)}}
         interrupted = None
         seen: set = set()

@@ -3,7 +3,7 @@ import asyncio
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
 from langgraph.graph.message import add_messages
 
@@ -14,6 +14,7 @@ from myapp.services.ai_agent.agent_graph import (
     close_loop_graph, prepare_context,
 )
 from myapp.services.ai_agent.repo import create_approval, create_conversation, resolve_approval
+from myapp.tests._ai_async import _sync_run, run_async
 
 
 class _FakeResponse:
@@ -143,19 +144,25 @@ class PrepareContextTest(TestCase):
         self.assertEqual(prepare_context(state), {})
 
 
-class AgentNodeSystemPromptTest(TestCase):
-    """修复 gap 4（round 2）：agent_node 端到端确保 LLM 收到 System 在首位的消息。"""
+class AgentNodeSystemPromptTest(TransactionTestCase):
+    """修复 gap 4（round 2）：agent_node 端到端确保 LLM 收到 System 在首位的消息。
+    同时验证 assistant 消息被持久化并赋予稳定 id（review IMPORTANT 2）。"""
+
+    def setUp(self):
+        self.u = User.objects.create_user(username='asp', password='p')
+        self.c = create_conversation(self.u.id)
 
     def test_llm_receives_system_prompt_first(self):
         state = AgentState(
             messages=[HumanMessage(content='你好')],
-            conversation_id=1, user_id=1, tool_rounds=0,
+            conversation_id=self.c.id, user_id=self.u.id, tool_rounds=0,
             token_usage={'input_tokens': 0, 'output_tokens': 0, 'total_tokens': 0, 'cache_read_tokens': 0},
             context_summary=None, context_compact_count=0, model='fast',
         )
         capturing = _CapturingAIModel()
-        with patch('myapp.services.ai_agent.agent_graph.get_fast_llm', return_value=capturing):
-            result = asyncio.run(agent_node(state))
+        with patch('myapp.services.ai_agent.agent_graph.get_fast_llm', return_value=capturing), \
+             patch('myapp.services.ai_agent.agent_graph._run_sync', new=_sync_run):
+            result = run_async(agent_node(state))
         self.assertIsNotNone(capturing.captured)
         self.assertIsInstance(capturing.captured[0], SystemMessage)
         self.assertEqual(capturing.captured[0].content, SYSTEM_PROMPT)
@@ -163,6 +170,46 @@ class AgentNodeSystemPromptTest(TestCase):
         self.assertEqual(capturing.captured[-1].content, '你好')
         # 持久化 messages 通道未被改动（agent_node 返回的仍是本轮响应）
         self.assertEqual(len(result['messages']), 1)
+        # IMPORTANT 2：assistant 消息已落库，且响应 id 与 AiMessage pk 对应
+        from myapp.models import AiMessage
+        persisted = AiMessage.objects.filter(conversation_id=self.c.id, role='assistant')
+        self.assertEqual(persisted.count(), 1)
+        self.assertEqual(persisted.first().content, 'ok')
+        self.assertEqual(result['messages'][0].id, f'msg_{persisted.first().pk}')
+
+
+class ExecuteOneToolDedupTest(TransactionTestCase):
+    """修复 review IMPORTANT 6：interrupt 重放时同一 read 工具不重复执行。"""
+
+    def setUp(self):
+        self.u = User.objects.create_user(username='dedup', password='p')
+
+    def test_replay_skips_duplicate_read_run(self):
+        from myapp.models import AiToolRun
+        from myapp.services.ai_agent.agent_graph import _execute_one_tool
+        c = create_conversation(self.u.id)
+        with patch('myapp.services.ai_agent.agent_graph._run_sync', new=_sync_run):
+            tm1, run_id1, persist1 = run_async(_execute_one_tool(
+                name='query_hot_topics', arguments={'platform': 'weibo'},
+                tool_call_id='call_abc', conversation_id=c.id, user_id=self.u.id))
+            self.assertIsNotNone(run_id1)
+            self.assertTrue(persist1)
+            self.assertIn('count', tm1.content)
+            # 同一 tool_call_id 重放 → 命中已成功运行，跳过执行且不再建 AiToolRun
+            tm2, run_id2, persist2 = run_async(_execute_one_tool(
+                name='query_hot_topics', arguments={'platform': 'weibo'},
+                tool_call_id='call_abc', conversation_id=c.id, user_id=self.u.id))
+            self.assertIsNone(run_id2)
+            self.assertFalse(persist2)
+            self.assertIn('count', tm2.content)
+            self.assertEqual(AiToolRun.objects.filter(conversation_id=c.id, tool_name='query_hot_topics').count(), 1)
+            # 不同 tool_call_id 视为不同执行 → 正常执行
+            tm3, run_id3, persist3 = run_async(_execute_one_tool(
+                name='query_hot_topics', arguments={'platform': 'weibo'},
+                tool_call_id='call_def', conversation_id=c.id, user_id=self.u.id))
+            self.assertIsNotNone(run_id3)
+            self.assertTrue(persist3)
+            self.assertEqual(AiToolRun.objects.filter(conversation_id=c.id, tool_name='query_hot_topics').count(), 2)
 
 
 class ApprovalReuseTest(TestCase):

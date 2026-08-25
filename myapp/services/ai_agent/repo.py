@@ -77,6 +77,17 @@ def set_tool_run_message(run_id: int, message_id: int) -> None:
     AiToolRun.objects.filter(pk=run_id).update(message_id=message_id)
 
 
+def find_successful_run(conversation_id: int, tool_name: str, arguments) -> AiToolRun | None:
+    """查找同一 (会话, 工具, 参数[含 _tool_call_id]) 下已成功的运行。
+
+    供 interrupt() 重放去重：mixed 批次里排在 confirm_write 之前的 read 工具在恢复时会
+    重放节点，用它跳过已成功执行的工具，避免重复 AiToolRun/外部副作用（review IMPORTANT 6）。
+    """
+    return (AiToolRun.objects.filter(conversation_id=conversation_id, tool_name=tool_name,
+                                    arguments=arguments, status='success')
+            .order_by('-id').first())
+
+
 def create_approval(conversation_id: int, tool_name: str, arguments, description: str) -> AiApproval:
     from myapp.models import AiApproval
     return AiApproval.objects.create(conversation_id=conversation_id, tool_name=tool_name,

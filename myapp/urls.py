@@ -43,14 +43,5 @@ urlpatterns = [
     path('ai/approvals/<int:approval_id>/resolve/', ai_approval_resolve, name='ai-approval-resolve'),
     path('ai/reports/download/<str:filename>/', ai_report_download, name='ai-report-download'),
     path('ai/usage/summary/', ai_usage_summary, name='ai-usage-summary'),
-    # 无尾斜杠别名（brief 测试以不带尾斜杠调用；两者皆可，避免 APPEND_SLASH 301）
-    path('ai/conversations', ai_conversations),
-    path('ai/conversations/<int:conversation_id>', ai_conversation_detail),
-    path('ai/conversations/<int:conversation_id>/messages', ai_messages),
-    path('ai/conversations/<int:conversation_id>/stream', ai_stream),
-    path('ai/conversations/<int:conversation_id>/pending-approval', ai_pending_approval),
-    path('ai/approvals/<int:approval_id>/resolve', ai_approval_resolve),
-    path('ai/reports/download/<str:filename>', ai_report_download),
-    path('ai/usage/summary', ai_usage_summary),
     path('', include(router.urls)),
 ]

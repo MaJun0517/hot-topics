@@ -1,13 +1,30 @@
+import re
+from pathlib import Path
+
 import django_filters
+from django.db.models import Sum
+from django.http import FileResponse, StreamingHttpResponse
+from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets, filters, status, permissions
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from myapp.models import Platform, HotArticle, Source
+from myapp.models import Platform, HotArticle, Source, AiApproval, AiConversation, AiMessage, AiToolRun, AiUsage
 from myapp.services import ingest
+from myapp.services.ai_agent.repo import (
+    create_conversation,
+    list_conversations,
+    get_conversation,
+    rename_conversation,
+    delete_conversation,
+    list_messages,
+    get_pending_approval,
+)
+from myapp.services.ai_agent.streaming import stream_chat_sync, stream_approval_resolve_sync
 from myapp.serializers import (
     PlatformSerializer,
     HotArticleListSerializer,
@@ -16,6 +33,8 @@ from myapp.serializers import (
     RegisterSerializer,
     LoginSerializer,
     UserSerializer,
+    AiConversationSerializer,
+    AiMessageSerializer,
 )
 
 
@@ -178,3 +197,125 @@ def trend_overview(request):
     from myapp.services.trends import trend_overview as _trend_overview
     platform_slug = request.query_params.get('platform', None)
     return Response(_trend_overview(platform_slug))
+
+
+# --------- AI 工作台（会话 / 消息 / 流式 / 审批 / 报告 / 用量）---------
+
+REPORT_DIR = Path(__file__).resolve().parent.parent / 'tmp_reports'
+_REPORT_RE = re.compile(r'^[a-zA-Z0-9_\-\.]+\.(xlsx)$')
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def ai_conversations(request):
+    if request.method == 'GET':
+        return Response(AiConversationSerializer(list_conversations(request.user.id), many=True).data)
+    data = request.data or {}
+    c = create_conversation(request.user.id, data.get('title'))
+    return Response(AiConversationSerializer(c).data, status=201)
+
+
+@api_view(['PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def ai_conversation_detail(request, conversation_id):
+    if request.method == 'PUT':
+        c = rename_conversation(conversation_id, request.user.id, (request.data or {}).get('title', ''))
+        return Response(AiConversationSerializer(c).data) if c else Response(status=404)
+    if delete_conversation(conversation_id, request.user.id):
+        _cleanup_checkpoint(str(conversation_id))
+        return Response(status=204)
+    return Response(status=404)
+
+
+def _cleanup_checkpoint(thread_id: str) -> None:
+    """删除 LangGraph checkpoint 三表对应 thread（尽力而为）。"""
+    from django.db import connection
+    with connection.cursor() as cur:
+        for table in ('checkpoint_writes', 'checkpoint_blobs', 'checkpoints'):
+            try:
+                cur.execute(f'DELETE FROM {table} WHERE thread_id = %s', [thread_id])
+            except Exception:
+                pass
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def ai_messages(request, conversation_id):
+    if not get_conversation(conversation_id, request.user.id):
+        return Response(status=404)
+    msgs = list_messages(conversation_id)
+    return Response(AiMessageSerializer(msgs, many=True).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def ai_stream(request, conversation_id):
+    if not get_conversation(conversation_id, request.user.id):
+        return Response(status=404)
+    data = request.data or {}
+    message = data.get('message', '').strip()
+    if not message:
+        return Response({'detail': '消息不能为空'}, status=400)
+    model = data.get('model', 'fast')
+    resp = StreamingHttpResponse(
+        stream_chat_sync(conversation_id, request.user.id, message, model),
+        content_type='text/event-stream',
+    )
+    resp['Cache-Control'] = 'no-cache'
+    resp['X-Accel-Buffering'] = 'no'
+    return resp
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def ai_pending_approval(request, conversation_id):
+    if not get_conversation(conversation_id, request.user.id):
+        return Response(status=404)
+    a = get_pending_approval(conversation_id)
+    return Response({
+        'id': a.id, 'conversation_id': a.conversation_id, 'tool_name': a.tool_name,
+        'arguments': a.arguments, 'description': a.description, 'status': a.status,
+    } if a else None)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def ai_approval_resolve(request, approval_id):
+    approve = bool((request.data or {}).get('approve', False))
+    conv_id = AiApproval.objects.filter(pk=approval_id).values_list('conversation_id', flat=True).first()
+    if not conv_id or not get_conversation(conv_id, request.user.id):
+        return Response(status=404)
+    resp = StreamingHttpResponse(
+        stream_approval_resolve_sync(conv_id, request.user.id, approval_id, approve),
+        content_type='text/event-stream',
+    )
+    resp['Cache-Control'] = 'no-cache'
+    resp['X-Accel-Buffering'] = 'no'
+    return resp
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def ai_report_download(request, filename):
+    if not _REPORT_RE.match(filename or ''):
+        return Response({'detail': '非法文件名'}, status=400)
+    path = REPORT_DIR / filename
+    if not path.is_file():
+        return Response({'detail': '文件不存在'}, status=404)
+    return FileResponse(path.open('rb'), as_attachment=True, filename=filename)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def ai_usage_summary(request):
+    days = int(request.query_params.get('days', 30))
+    since = timezone.now() - timezone.timedelta(days=days)
+    rows = AiUsage.objects.filter(user_id=request.user.id, created_at__gte=since)
+    totals = rows.aggregate(i=Sum('input_tokens'), o=Sum('output_tokens'),
+                            t=Sum('total_tokens'), c=Sum('cache_read_tokens'))
+    by_day = list(rows.extra(select={'date': "to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')"})
+                  .values('date').annotate(total=Sum('total_tokens')).order_by('date'))
+    return Response({'totals': {
+        'input_tokens': totals['i'] or 0, 'output_tokens': totals['o'] or 0,
+        'total_tokens': totals['t'] or 0, 'cache_read_tokens': totals['c'] or 0,
+    }, 'by_day': by_day})

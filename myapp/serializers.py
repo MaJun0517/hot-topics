@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from myapp.models import Platform, HotArticle, Source
+from myapp.models import Platform, HotArticle, Source, AiConversation, AiMessage
 
 
 # --------- Auth Serializers ----------
@@ -90,3 +90,21 @@ class SourceStatusSerializer(serializers.ModelSerializer):
         model = Source
         fields = ['slug', 'name', 'source_type', 'platform', 'backend_chain',
                   'is_active', 'last_collected_at', 'last_result']
+
+
+# --------- AI 工作台 ----------
+
+
+class AiConversationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AiConversation
+        fields = ['id', 'title', 'model', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'model', 'created_at', 'updated_at']
+
+
+class AiMessageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AiMessage
+        fields = ['id', 'role', 'content', 'model', 'tool_calls', 'tool_results',
+                  'extra', 'created_at']
+        read_only_fields = fields

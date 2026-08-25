@@ -14,6 +14,11 @@ class ValidateEchartsOptionTest(TestCase):
     def test_reject_unknown_series_type(self):
         self.assertFalse(validate_echarts_option({'series': [{'type': 'treemap'}]}))
 
+    def test_accept_tooltip_config(self):
+        ok = validate_echarts_option({'tooltip': {'trigger': 'axis'},
+                                      'series': [{'type': 'line', 'data': [1, 2, 3]}]})
+        self.assertTrue(ok)
+
 
 class GenerateChartTest(TestCase):
     def test_returns_chart_shape(self):

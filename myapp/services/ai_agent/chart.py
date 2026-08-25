@@ -4,30 +4,39 @@ from __future__ import annotations
 import json
 import logging
 
+from django.conf import settings
+
 logger = logging.getLogger(__name__)
 
 _ALLOWED_SERIES = {'line', 'bar', 'pie', 'scatter', 'radar', 'effectScatter'}
-_FUNC_KEYS = ('formatter', 'renderItem', 'onClick', 'axisPointer', 'tooltip')
+_FUNC_KEYS = ('formatter', 'renderItem', 'onClick')
 _MAX_OPTION_BYTES = 60 * 1024
 _MAX_ARRAY_ITEMS = 500
 
 
-def _sanitize(node) -> bool:
-    """递归删除函数字段；返回是否发现并删除了函数字段（True 则校验应拒绝）。"""
-    removed = False
+def _is_func_value(value) -> bool:
+    """函数类值：callable，或含 function / => 的字符串。"""
+    if callable(value):
+        return True
+    if isinstance(value, str):
+        s = value.strip()
+        return 'function' in s or '=>' in s
+    return False
+
+
+def _has_func_value(node) -> bool:
+    """递归检测整个 option 是否存在函数类字段值（含 tooltip/axisPointer 等结构 dict 下的叶子）。"""
     if isinstance(node, dict):
-        for k in list(node.keys()):
-            if k in _FUNC_KEYS:
-                node.pop(k, None)
-                removed = True
-            elif isinstance(node[k], (dict, list)):
-                if _sanitize(node[k]):
-                    removed = True
+        for k, v in node.items():
+            if k in _FUNC_KEYS and _is_func_value(v):
+                return True
+            if isinstance(v, (dict, list)) and _has_func_value(v):
+                return True
     elif isinstance(node, list):
         for item in node:
-            if isinstance(item, (dict, list)) and _sanitize(item):
-                removed = True
-    return removed
+            if isinstance(item, (dict, list)) and _has_func_value(item):
+                return True
+    return False
 
 
 def validate_echarts_option(option) -> bool:
@@ -44,7 +53,7 @@ def validate_echarts_option(option) -> bool:
             return False
         if isinstance(series.get('data'), list) and len(series['data']) > _MAX_ARRAY_ITEMS:
             return False
-    if _sanitize(option):
+    if _has_func_value(option):
         return False
     return True
 
@@ -59,6 +68,8 @@ def generate_chart(prompt: str) -> dict:
         f'用户想看的图表: {prompt}\n要求: 输出 {"{"} "title": "...", "series": [{"{"}"type": "bar"|"line"|"pie", ...{"}"}] {"}"}'
     )
     try:
+        if not settings.DEEPSEEK_API_KEY:
+            raise RuntimeError('DEEPSEEK_API_KEY 未配置，跳过 LLM 图表生成')
         resp = get_fast_llm().invoke(instruction)
         text = resp.content.strip()
         # 剥离可能的外层 markdown 代码块

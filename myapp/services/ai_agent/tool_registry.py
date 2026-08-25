@@ -1,0 +1,70 @@
+"""AI 工具注册 — 类 Claude 审批：read/auto_write 自动；写操作 confirm_write 需对话内确认。"""
+from __future__ import annotations
+
+from langchain_core.tools import tool
+
+from myapp.services.ai_agent import tools
+
+
+@tool
+def query_hot_topics(platform: str | None = None, keyword: str | None = None,
+                     heat_min: int = 0, days: int | None = None,
+                     sort: str = '-heat_score', page: int = 1, page_size: int = 10) -> dict:
+    """查询热点文章，支持按平台/关键词/最小热度/最近N天过滤与热度排序。"""
+    return tools.query_hot_topics(platform=platform, keyword=keyword, heat_min=heat_min,
+                                  days=days, sort=sort, page=page, page_size=page_size)
+
+
+@tool
+def get_rising_topics(days: int = 6, top_n: int = 20) -> dict:
+    """识别上升话题：新上榜或最近热度快速升温的热点。"""
+    return tools.get_rising_topics(days=days, top_n=top_n)
+
+
+@tool
+def get_collection_status() -> dict:
+    """读取各数据源最近采集状态与健康度。"""
+    return tools.get_collection_status()
+
+
+@tool
+def get_trend_overview(platform: str | None = None) -> dict:
+    """获取跨平台 AI 趋势概览：关键词云、情感分布、趋势摘要。"""
+    from myapp.services.trends import trend_overview
+    return trend_overview(platform)
+
+
+@tool
+def trigger_refresh() -> dict:
+    """一键刷新：采集 → AI 分析 → 飞书推送。"""
+    return tools.trigger_refresh()
+
+
+@tool
+def push_feishu() -> dict:
+    """推送今日热点速报到飞书。"""
+    return tools.push_feishu()
+
+
+_TOOL_SPECS = {
+    'query_hot_topics': 'read',
+    'get_rising_topics': 'read',
+    'get_collection_status': 'read',
+    'get_trend_overview': 'read',
+    'trigger_refresh': 'confirm_write',   # 写：刷新采集+推送 → 需确认
+    'push_feishu': 'confirm_write',       # 写：外发飞书 → 需确认
+    # 后续任务注册的图表/报告/调研工具也在此登记
+}
+
+TOOLS = [query_hot_topics, get_rising_topics, get_collection_status, get_trend_overview,
+         trigger_refresh, push_feishu]
+
+TOOLS_BY_NAME = {t.name: t for t in TOOLS}
+
+
+def get_tool(name: str):
+    return TOOLS_BY_NAME.get(name)
+
+
+def get_tool_risk(name: str) -> str:
+    return _TOOL_SPECS.get(name, 'read')

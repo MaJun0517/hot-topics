@@ -1,7 +1,11 @@
 """AI 工具实现 — 查询热点数据 / 采集状态 / 编排动作。"""
 from __future__ import annotations
 
+import re
 from datetime import timedelta
+
+import feedparser
+import httpx
 
 from django.db.models import Q
 from django.utils import timezone
@@ -63,3 +67,50 @@ def trigger_refresh() -> dict:
 def push_feishu() -> dict:
     from myapp.services.feishu import push_report
     return {'pushed': push_report()}
+
+
+def web_lookup(url: str, max_chars: int = 6000) -> dict:
+    """Jina Reader 抓网页正文为 Markdown 文本。"""
+    try:
+        r = httpx.get(f'https://r.jina.ai/{url}', timeout=30, follow_redirects=True)
+        if r.status_code != 200:
+            return {'text': '', 'error': f'HTTP {r.status_code}'}
+        text = r.text[:int(max_chars)]
+        return {'text': text, 'url': url, 'via': 'jina'}
+    except httpx.HTTPError as e:
+        return {'text': '', 'error': str(e)}
+
+
+def _strip_tags(s: str) -> str:
+    return re.sub(r'<[^>]+>', '', s or '').strip()
+
+
+def platform_search(platform: str, keyword: str, limit: int = 5) -> dict:
+    """按平台搜索公开接口：bilibili / v2ex。"""
+    platform = (platform or '').lower()
+    if platform == 'bilibili':
+        r = httpx.get('https://api.bilibili.com/x/web-interface/wbi/search/type',
+                      params={'search_type': 'video', 'keyword': keyword, 'page': 1},
+                      timeout=15)
+        if r.status_code != 200:
+            return {'items': [], 'error': f'HTTP {r.status_code}'}
+        data = (r.json().get('data') or {}).get('result') or []
+        return {'items': [{'title': _strip_tags(v.get('title')), 'url': f'https://www.bilibili.com/video/{v.get("bvid")}',
+                           'author': v.get('author', '')} for v in data[:int(limit)]]}
+    if platform == 'v2ex':
+        r = httpx.get('https://www.v2ex.com/api/topics/hot.json', timeout=15)
+        if r.status_code != 200:
+            return {'items': [], 'error': f'HTTP {r.status_code}'}
+        return {'items': [{'title': t.get('title'), 'url': t.get('url'),
+                           'replies': t.get('replies', 0)} for t in r.json()[:int(limit)]]}
+    return {'items': [], 'error': f'不支持的平台 {platform}'}
+
+
+def rss_read(feed_url: str, limit: int = 10) -> dict:
+    """解析 RSS/Atom 源。"""
+    feed = feedparser.parse(feed_url)
+    return {'items': [
+        {'title': e.get('title', ''), 'url': e.get('link', ''),
+         'summary': (e.get('summary') or '')[:200], 'published': e.get('published', '')}
+        for e in feed.entries[:int(limit)]
+    ]}

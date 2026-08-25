@@ -46,6 +46,24 @@ def push_feishu() -> dict:
     return tools.push_feishu()
 
 
+@tool
+def web_lookup(url: str, max_chars: int = 6000) -> dict:
+    """抓取指定网页并返回正文文本（Jina Reader），供调研外部链接使用。"""
+    return tools.web_lookup(url, max_chars)
+
+
+@tool
+def platform_search(platform: str, keyword: str, limit: int = 5) -> dict:
+    """在指定平台搜索内容（bilibili / v2ex），供创作调研。"""
+    return tools.platform_search(platform, keyword, limit)
+
+
+@tool
+def rss_read(feed_url: str, limit: int = 10) -> dict:
+    """读取 RSS/Atom 订阅源最新条目。"""
+    return tools.rss_read(feed_url, limit)
+
+
 _TOOL_SPECS = {
     'query_hot_topics': 'read',
     'get_rising_topics': 'read',
@@ -53,11 +71,13 @@ _TOOL_SPECS = {
     'get_trend_overview': 'read',
     'trigger_refresh': 'confirm_write',   # 写：刷新采集+推送 → 需确认
     'push_feishu': 'confirm_write',       # 写：外发飞书 → 需确认
-    # 后续任务注册的图表/报告/调研工具也在此登记
+    'web_lookup': 'read',                 # 调研：抓网页正文
+    'platform_search': 'read',            # 调研：平台搜索
+    'rss_read': 'read',                   # 调研：RSS/Atom 读取
 }
 
 TOOLS = [query_hot_topics, get_rising_topics, get_collection_status, get_trend_overview,
-         trigger_refresh, push_feishu]
+         trigger_refresh, push_feishu, web_lookup, platform_search, rss_read]
 
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import uuid
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal, TypedDict
 
@@ -82,14 +83,14 @@ def _estimate_tokens(messages) -> int:
 
 async def _compact_messages(messages, *, summary, recent_count, soft_tokens, hard_tokens, max_messages=0):
     if not settings.AI_CONTEXT_SUMMARY_ENABLED:
-        return messages, summary, False, {}
+        return messages, summary, False, {}, recent_count
     estimated = _estimate_tokens(messages)
     too_many = bool(max_messages) and len(messages) > int(max_messages)
     if estimated <= soft_tokens and not too_many:
-        return messages, summary, False, {}
+        return messages, summary, False, {}, recent_count
     recent_count = max(4, min(int(recent_count), 20))
     if len(messages) <= recent_count + 1 and estimated <= hard_tokens and not too_many:
-        return messages, summary, False, {}
+        return messages, summary, False, {}, recent_count
     summary_usage: dict = {}
     if not summary:
         old_messages = messages[1:-recent_count]
@@ -98,25 +99,34 @@ async def _compact_messages(messages, *, summary, recent_count, soft_tokens, har
             c = getattr(m, 'content', '') or ''
             if c:
                 prompt += f'{getattr(m, "type", "unknown")}: {c}\n'
-        response = await get_fast_llm().ainvoke(prompt)
-        summary = response.content or ''
-        usage = getattr(response, 'usage_metadata', None) or {}
-        summary_usage = {'input_tokens': int(usage.get('input_tokens') or 0),
-                         'output_tokens': int(usage.get('output_tokens') or 0),
-                         'total_tokens': int(usage.get('total_tokens') or 0),
-                         'cache_read_tokens': int((usage.get('input_token_details') or {}).get('cache_read') or 0)}
+        try:
+            response = await get_fast_llm().ainvoke(prompt)
+            summary = response.content or ''
+            usage = getattr(response, 'usage_metadata', None) or {}
+            summary_usage = {'input_tokens': int(usage.get('input_tokens') or 0),
+                             'output_tokens': int(usage.get('output_tokens') or 0),
+                             'total_tokens': int(usage.get('total_tokens') or 0),
+                             'cache_read_tokens': int((usage.get('input_token_details') or {}).get('cache_read') or 0)}
+        except Exception:
+            # 摘要生成失败（限流/网络等）：跳过本轮压缩、不中断整轮对话
+            return messages, summary, False, {}, recent_count
     recent = list(messages[-recent_count:])
     compact = [SystemMessage(content=SYSTEM_PROMPT)]
     if summary:
         compact.append(HumanMessage(content=f'[此前对话摘要]\n{summary}'))
-    compact.extend(recent)
-    return compact, summary, True, summary_usage
+    # 关键：recent 副本必须使用全新 id，add_messages 才会把"最近消息"追加到
+    # System/摘要之后；若复用原 id 会被当作原位替换，导致顺序错乱（见 fix-report）。
+    for m in recent:
+        copy = m.model_copy(deep=True)
+        copy.id = str(uuid.uuid4())
+        compact.append(copy)
+    return compact, summary, True, summary_usage, recent_count
 
 
 async def agent_node(state: AgentState) -> dict:
     llm = get_reason_llm() if state.get('model') == 'reason' else get_fast_llm()
     bound = llm.bind_tools(TOOLS)
-    messages, summary, compacted, summary_usage = await _compact_messages(
+    messages, summary, compacted, summary_usage, _recent_count = await _compact_messages(
         state['messages'], summary=state.get('context_summary'),
         recent_count=settings.AI_CONTEXT_RECENT_MESSAGES,
         soft_tokens=settings.AI_CONTEXT_SOFT_TOKENS, hard_tokens=settings.AI_CONTEXT_HARD_TOKENS,
@@ -133,8 +143,11 @@ async def agent_node(state: AgentState) -> dict:
     }
     result = {'messages': [response], 'token_usage': token_usage}
     if compacted:
+        # 移除状态里的全部旧消息（含 recent 原件），再以 System + 摘要 + 全新 id 的
+        # recent 副本 + 本轮响应重建。add_messages 会把无重复 id 的新消息追加到末尾，
+        # 从而保证 System 在首位、摘要早于 recent、响应在最后。
         removals = [RemoveMessage(id=m.id) for m in state['messages'] if getattr(m, 'id', None)]
-        result['messages'] = removals + compact + [response]
+        result['messages'] = removals + messages + [response]
         result['context_summary'] = summary
         result['context_compact_count'] = int(state.get('context_compact_count', 0)) + 1
     return result
@@ -149,8 +162,20 @@ def _should_continue(state: AgentState) -> Literal['tools', 'finalize']:
     return 'tools'
 
 
+def _find_approval(conversation_id, tool_name, arguments):
+    from myapp.models import AiApproval
+    return (AiApproval.objects.filter(conversation_id=conversation_id, tool_name=tool_name,
+                                      arguments=arguments)
+            .order_by('-id').first())
+
+
 async def _execute_one_tool(*, name, arguments, tool_call_id, conversation_id, user_id):
-    """执行单个工具（类 Claude 审批）：read/auto_write 自动；confirm_write 走 interrupt() 确认。"""
+    """执行单个工具（类 Claude 审批）：read/auto_write 自动；confirm_write 走 interrupt() 确认。
+
+    已知限制：interrupt() 恢复时从节点开头重放，因此同一轮里排在 confirm_write 之前的
+    read 工具会在恢复时被重复执行（重复 AiToolRun/AiMessage 记录、外部副作用重复触发）。
+    真正的修复需要把每个工具放在独立的 checkpoint 步骤中执行；此处不做处理（parked）。
+    """
     from myapp.services.ai_agent.tool_registry import get_tool_risk
     from myapp.services.ai_agent.repo import create_approval
     from langgraph.types import interrupt
@@ -158,11 +183,16 @@ async def _execute_one_tool(*, name, arguments, tool_call_id, conversation_id, u
     started = datetime.now(timezone.utc)
 
     if risk == 'confirm_write':
-        approval = await _run_sync(create_approval, conversation_id, name, arguments,
-                                   f'即将执行 {name}，参数：{_safe_json(arguments)}')
+        description = f'即将执行 {name}，参数：{_safe_json(arguments)}'
+        # 以 _tool_call_id 作为稳定键：interrupt() 重放时复用同一行，避免重复创建 pending 审批
+        args_key = dict(arguments or {})
+        args_key['_tool_call_id'] = tool_call_id
+        approval = await _run_sync(_find_approval, conversation_id, name, args_key)
+        if approval is None:
+            approval = await _run_sync(create_approval, conversation_id, name, args_key, description)
         decision = interrupt({
-            'approval_id': approval.id, 'tool_name': name, 'arguments': arguments,
-            'description': f'即将执行 {name}，参数：{_safe_json(arguments)}',
+            'approval_id': approval.id, 'tool_name': name, 'arguments': args_key,
+            'description': description,
         })
         if isinstance(decision, dict) and not decision.get('approved', False):
             return (ToolMessage(content='用户拒绝执行该操作。', tool_call_id=tool_call_id, name=name), None)
@@ -219,9 +249,17 @@ async def tools_node(state: AgentState) -> dict:
     return {'messages': responses, 'tool_rounds': int(state.get('tool_rounds', 0)) + 1}
 
 
+def prepare_context(state):
+    """保证 System 提示词在首位；已存在则不重复注入（幂等）。"""
+    msgs = state.get('messages') or []
+    if not msgs or not isinstance(msgs[0], SystemMessage):
+        return {'messages': [SystemMessage(content=SYSTEM_PROMPT)] + list(msgs)}
+    return {}
+
+
 def build_agent_graph(checkpointer=None):
     graph = StateGraph(AgentState)
-    graph.add_node('prepare_context', lambda state: {'messages': [SystemMessage(content=SYSTEM_PROMPT)]} if not state.get('messages') else {})
+    graph.add_node('prepare_context', prepare_context)
     graph.add_node('agent', agent_node)
     graph.add_node('tools', tools_node)
     graph.add_node('finalize', lambda state: {})

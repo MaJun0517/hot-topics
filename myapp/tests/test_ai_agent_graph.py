@@ -1,6 +1,44 @@
-"""AI 智能体图测试（token 估算 + 图构建，LLM 用 mock）"""
-from django.test import TestCase
-from myapp.services.ai_agent.agent_graph import _estimate_text_tokens, build_agent_graph, AgentState
+"""AI 智能体图测试（token 估算 + 图构建 + 压缩顺序 + prepare_context + 摘要失败降级）"""
+import asyncio
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.test import TestCase, override_settings
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
+from langgraph.graph.message import add_messages
+
+from myapp.models import AiApproval
+from myapp.services.ai_agent.agent_graph import (
+    AgentState, SYSTEM_PROMPT, _compact_messages, _estimate_text_tokens,
+    _find_approval, build_agent_graph, prepare_context,
+)
+from myapp.services.ai_agent.repo import create_approval, create_conversation, resolve_approval
+
+
+class _FakeResponse:
+    content = '此前内容的摘要'
+    usage_metadata = {'input_tokens': 5, 'output_tokens': 3, 'total_tokens': 8, 'input_token_details': {}}
+
+
+class _FakeLLM:
+    def __init__(self, exc=None):
+        self._exc = exc
+
+    async def ainvoke(self, prompt):
+        if self._exc:
+            raise self._exc
+        return _FakeResponse()
+
+
+def _orig_messages():
+    return [
+        SystemMessage(content='S0', id='s0'),
+        HumanMessage(content='q1', id='q1'),
+        AIMessage(content='a1', id='a1'),
+        ToolMessage(content='t1', tool_call_id='call_t1', id='t1'),
+        HumanMessage(content='q2', id='q2'),
+        AIMessage(content='a2', id='a2'),
+    ]
 
 
 class EstimateTokensTest(TestCase):
@@ -15,3 +53,102 @@ class BuildGraphTest(TestCase):
         self.assertIsNotNone(graph)
         self.assertIn('agent', {n for n in graph.get_graph().nodes})
         self.assertIn('tools', {n for n in graph.get_graph().nodes})
+
+
+@override_settings(AI_CONTEXT_SUMMARY_ENABLED=True)
+class CompactionOrderTest(TestCase):
+    """修复 finding 2：压缩重建后 System 在首位、摘要早于 recent、响应在最后。"""
+
+    def test_compact_order_through_real_reducer(self):
+        orig = _orig_messages()
+        fake = _FakeLLM()
+        with patch('myapp.services.ai_agent.agent_graph.get_fast_llm', return_value=fake):
+            compact, summary, compacted, summary_usage, recent_count = asyncio.run(
+                _compact_messages(orig, summary=None, recent_count=4,
+                                  soft_tokens=1, hard_tokens=1, max_messages=0)
+            )
+        self.assertTrue(compacted)
+        self.assertTrue(summary)
+        self.assertEqual(recent_count, 4)
+        # 模拟 agent_node 的压缩装配逻辑，走真实的 add_messages reducer
+        response = AIMessage(content='最终答复', id='resp')
+        removals = [RemoveMessage(id=m.id) for m in orig if m.id]
+        merged = add_messages(orig, removals + compact + [response])
+        # 1 System + 1 摘要 + 4 recent + 1 response = 7，且无重复/残留旧消息
+        self.assertEqual(len(merged), 7)
+        self.assertIsInstance(merged[0], SystemMessage)
+        self.assertEqual(merged[0].content, SYSTEM_PROMPT)
+        summary_idx = next(i for i, m in enumerate(merged)
+                           if isinstance(m, HumanMessage) and m.content.startswith('[此前对话摘要]'))
+        recent_contents = {m.content for m in orig[-4:]}
+        recent_idxs = [i for i, m in enumerate(merged)
+                       if m.content in recent_contents
+                       and not (isinstance(m, HumanMessage) and m.content.startswith('[此前对话摘要]'))]
+        self.assertEqual(len(recent_idxs), 4, merged)
+        self.assertTrue(all(summary_idx < i for i in recent_idxs), merged)
+        self.assertIsInstance(merged[-1], AIMessage)
+        self.assertEqual(merged[-1].content, '最终答复')
+
+
+@override_settings(AI_CONTEXT_SUMMARY_ENABLED=True)
+class SummaryFailureTest(TestCase):
+    """修复 finding 3：摘要生成失败时跳过压缩、不中断整轮对话。"""
+
+    def test_summary_failure_returns_uncompacted(self):
+        orig = _orig_messages()
+        fake = _FakeLLM(exc=RuntimeError('rate limited'))
+        with patch('myapp.services.ai_agent.agent_graph.get_fast_llm', return_value=fake):
+            messages, summary, compacted, summary_usage, recent_count = asyncio.run(
+                _compact_messages(orig, summary=None, recent_count=4,
+                                  soft_tokens=1, hard_tokens=1, max_messages=0)
+            )
+        self.assertFalse(compacted)
+        self.assertIs(messages, orig)
+        self.assertEqual(recent_count, 4)
+
+
+class PrepareContextTest(TestCase):
+    """修复 gap 4：prepare_context 幂等地把 System 提示词放首位。"""
+
+    def test_prepends_system_for_fresh_human_message(self):
+        out = prepare_context({'messages': [HumanMessage(content='hi')], 'conversation_id': 1, 'user_id': 1})
+        self.assertIsInstance(out['messages'][0], SystemMessage)
+        self.assertEqual(out['messages'][0].content, SYSTEM_PROMPT)
+        self.assertEqual(out['messages'][1].content, 'hi')
+
+    def test_injects_system_when_empty(self):
+        out = prepare_context({'messages': [], 'conversation_id': 1, 'user_id': 1})
+        self.assertEqual(len(out['messages']), 1)
+        self.assertIsInstance(out['messages'][0], SystemMessage)
+        self.assertEqual(out['messages'][0].content, SYSTEM_PROMPT)
+
+    def test_noop_when_system_present(self):
+        state = {'messages': [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content='hi')],
+                 'conversation_id': 1, 'user_id': 1}
+        self.assertEqual(prepare_context(state), {})
+
+
+class ApprovalReuseTest(TestCase):
+    """修复 finding 1a：interrupt() 重放时复用已有审批行，避免重复 pending。"""
+
+    def setUp(self):
+        self.u = User.objects.create_user(username='agent-graph', password='p')
+
+    def test_replay_reuses_resolved_approval(self):
+        c = create_conversation(self.u.id)
+        args_key = {'platform': 'weibo', '_tool_call_id': 'call_abc'}
+        a1 = create_approval(c.id, 'trigger_refresh', args_key, 'desc')
+        resolve_approval(a1.id, self.u.id, approved=True)
+        # 模拟 interrupt() 重放：同一 (conversation, tool_name, args_key) 命中同一行
+        found = _find_approval(c.id, 'trigger_refresh', args_key)
+        self.assertEqual(found.id, a1.id)
+        # 不会产生新的 pending 审批行
+        self.assertEqual(AiApproval.objects.filter(conversation_id=c.id, status='pending').count(), 0)
+
+    def test_lookup_keys_on_tool_call_id(self):
+        c = create_conversation(self.u.id)
+        a1 = create_approval(c.id, 'trigger_refresh', {'_tool_call_id': 'call_abc'}, 'desc')
+        # 不同 _tool_call_id 命中不同行
+        found_other = _find_approval(c.id, 'trigger_refresh', {'_tool_call_id': 'call_def'})
+        self.assertIsNone(found_other)
+        self.assertEqual(_find_approval(c.id, 'trigger_refresh', {'_tool_call_id': 'call_abc'}).id, a1.id)

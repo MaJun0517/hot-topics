@@ -4,6 +4,7 @@
       <router-link to="/" class="logo">🔥 每日热点</router-link>
       <nav class="nav-links">
         <router-link to="/" class="nav-link">首页</router-link>
+        <router-link v-if="auth.isLoggedIn" to="/workbench" class="nav-link">工作台</router-link>
       </nav>
       <div class="header-actions">
         <!-- 刷新按钮 -->

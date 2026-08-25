@@ -12,6 +12,12 @@ const routes = [
     component: () => import('../views/DetailView.vue'),
   },
   {
+    path: '/workbench',
+    name: 'workbench',
+    component: () => import('../views/WorkbenchView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/about',
     name: 'about',
     component: () => import('../views/AboutView.vue'),
@@ -31,6 +37,14 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+})
+
+// 需要登录的路由：未登录跳回首页（登录弹窗由首页触发）
+router.beforeEach((to) => {
+  if (to.meta?.requiresAuth && !localStorage.getItem('auth_token')) {
+    return { name: 'home' }
+  }
+  return true
 })
 
 export default router

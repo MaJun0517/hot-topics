@@ -23,7 +23,12 @@ from myapp.services.ai_agent.repo import add_message, create_token_usage, get_pe
 
 
 def _sse(event: str, data: dict) -> str:
-    return f'data: {json.dumps({"event": event, **data}, ensure_ascii=False)}\n\n'
+    def _json_default(v):
+        # 工具结果里可能带 datetime（如 last_collected_at/first_seen_at），转 ISO 串
+        if isinstance(v, datetime):
+            return v.isoformat()
+        return str(v)
+    return f'data: {json.dumps({"event": event, **data}, ensure_ascii=False, default=_json_default)}\n\n'
 
 
 def _get_conversation_model(conversation_id: int) -> str:

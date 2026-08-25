@@ -10,7 +10,8 @@ from langgraph.graph.message import add_messages
 from myapp.models import AiApproval
 from myapp.services.ai_agent.agent_graph import (
     AgentState, SYSTEM_PROMPT, _compact_messages, _estimate_text_tokens,
-    _find_approval, agent_node, build_agent_graph, prepare_context,
+    _find_approval, _loop_graphs, agent_node, build_agent_graph,
+    close_loop_graph, prepare_context,
 )
 from myapp.services.ai_agent.repo import create_approval, create_conversation, resolve_approval
 
@@ -188,3 +189,33 @@ class ApprovalReuseTest(TestCase):
         found_other = _find_approval(c.id, 'trigger_refresh', {'_tool_call_id': 'call_def'})
         self.assertIsNone(found_other)
         self.assertEqual(_find_approval(c.id, 'trigger_refresh', {'_tool_call_id': 'call_abc'}).id, a1.id)
+
+
+class CloseLoopGraphTest(TestCase):
+    """修复 review round 3（IMPORTANT）：close_loop_graph 只关闭/逐出当前事件循环的条目，
+    不触碰其它在途流的连接；每请求结束后调用以限制 _loop_graphs 增长。"""
+
+    def test_close_loop_graph_evicts_and_closes_current_loop_only(self):
+        from unittest.mock import AsyncMock
+
+        cur_conn = AsyncMock()
+        stale_conn = AsyncMock()
+
+        class _FakeLoop:
+            pass
+
+        async def seed_and_close():
+            loop = asyncio.get_running_loop()
+            stale = _FakeLoop()  # 模拟已结束的其它循环
+            _loop_graphs[id(loop)] = ('graph', cur_conn, loop)
+            _loop_graphs[id(stale)] = ('graph2', stale_conn, stale)
+            await close_loop_graph()
+            # 当前循环条目被逐出且连接被关闭
+            self.assertNotIn(id(loop), _loop_graphs)
+            cur_conn.close.assert_awaited_once()
+            # 其它（已死/外部）循环的条目保持原样，连接不被关闭
+            self.assertIn(id(stale), _loop_graphs)
+            stale_conn.close.assert_not_awaited()
+
+        asyncio.run(seed_and_close())
+        _loop_graphs.clear()  # 避免污染其它测试

@@ -308,3 +308,20 @@ async def close_agent_graph():
         except Exception:
             pass
     _loop_graphs.clear()
+
+
+async def close_loop_graph():
+    """关闭并移除当前事件循环的 graph 连接（每请求结束后调用）。
+
+    每次 stream_chat_sync/stream_approval_resolve_sync 都在新的 daemon 线程（新的
+    asyncio 事件循环）里跑，因此每条连接绑定其所在循环；请求结束即关闭并逐出本循环
+    的条目，避免缓存无限增长（泄漏连接）或误关其它在途流的连接。
+    """
+    loop = asyncio.get_running_loop()
+    entry = _loop_graphs.pop(id(loop), None)
+    if entry and entry[2] is loop:  # entry is (graph, conn, loop)
+        _graph, conn, _loop = entry
+        try:
+            await conn.close()
+        except Exception:
+            pass

@@ -14,7 +14,7 @@ from datetime import datetime
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from myapp.models import AiConversation
-from myapp.services.ai_agent.agent_graph import get_agent_graph, _default_state
+from myapp.services.ai_agent.agent_graph import close_loop_graph, get_agent_graph, _default_state
 from myapp.services.ai_agent.repo import add_message, create_token_usage, list_messages, messages_to_langchain
 
 
@@ -62,6 +62,7 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
     except Exception as exc:
         q.put(_sse('error', {'message': str(exc)}))
     finally:
+        await close_loop_graph()
         q.put(None)
 
 
@@ -101,6 +102,7 @@ async def _resume_approval(conversation_id: int, user_id: int, approval_id: int,
     except Exception as exc:
         q.put(_sse('error', {'message': str(exc)}))
     finally:
+        await close_loop_graph()
         q.put(None)
 
 

@@ -17,7 +17,7 @@ def query_hot_topics(platform: str | None = None, keyword: str | None = None,
 
 @tool
 def get_rising_topics(days: int = 6, top_n: int = 20) -> dict:
-    """识别上升话题：新上榜或最近热度快速升温的热点。"""
+    """识别上升话题：新上榜或最近热度快速升温的热点。days=回看窗口（天），识别最近 N 天内新上榜/升温的话题。"""
     return tools.get_rising_topics(days=days, top_n=top_n)
 
 

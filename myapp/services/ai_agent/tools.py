@@ -33,7 +33,7 @@ def query_hot_topics(platform=None, keyword=None, heat_min=0, days=None, sort='-
 
 
 def get_rising_topics(days=6, top_n=20) -> dict:
-    rising = ingest.detect_rising_topics(top_n=top_n)
+    rising = ingest.detect_rising_topics(window_hours=days * 24, top_n=top_n)
     return {'items': [
         {'title': r['title'], 'platform': r['platform_slug'], 'heat': r['heat'],
          'growth_ratio': r['growth_ratio'], 'first_seen_at': r['first_seen_at'].isoformat() if r['first_seen_at'] else None}

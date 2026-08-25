@@ -1,4 +1,6 @@
 """AI 工具注册与核心工具测试"""
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from myapp.models import Platform, HotArticle
@@ -38,3 +40,12 @@ class QueryHotTopicsToolTest(TestCase):
     def test_query_heat_min(self):
         result = get_tool('query_hot_topics').invoke({'heat_min': 150})
         self.assertEqual(result['count'], 2)
+
+
+class GetRisingTopicsToolTest(TestCase):
+    def test_days_threaded_as_window_hours(self):
+        """days 必须转换为小时并透传给 detect_rising_topics，不能丢弃。"""
+        with patch('myapp.services.ai_agent.tools.ingest.detect_rising_topics',
+                   return_value=[]) as m:
+            get_tool('get_rising_topics').invoke({'days': 3, 'top_n': 5})
+        m.assert_called_once_with(window_hours=72, top_n=5)

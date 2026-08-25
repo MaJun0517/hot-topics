@@ -37,6 +37,27 @@ env = environ.Env(
     AI_LLM_API_URL=(str, 'https://api.openai.com/v1/chat/completions'),
     AI_LLM_API_KEY=(str, ''),
     AI_LLM_MODEL=(str, 'gpt-4o-mini'),
+    # AI 工作台（DeepSeek + LangGraph）
+    DEEPSEEK_API_KEY=(str, ''),
+    DEEPSEEK_BASE_URL=(str, 'https://api.deepseek.com'),
+    DEEPSEEK_FAST_MODEL=(str, 'deepseek-v4-flash'),
+    DEEPSEEK_REASON_MODEL=(str, 'deepseek-v4-pro'),
+    DEEPSEEK_TIMEOUT_SECONDS=(int, 60),
+    DEEPSEEK_MAX_TOOL_ROUNDS=(int, 8),
+    DEEPSEEK_TEMPERATURE=(float, 0.2),
+    AI_CONTEXT_SOFT_TOKENS=(int, 200000),
+    AI_CONTEXT_HARD_TOKENS=(int, 600000),
+    AI_CONTEXT_RECENT_MESSAGES=(int, 8),
+    AI_CONTEXT_SUMMARY_ENABLED=(bool, True),
+    AI_MAX_MESSAGES_PER_CONVERSATION=(int, 200),
+    AI_DAILY_REQUEST_LIMIT=(int, 200),
+    AI_DAILY_TOKEN_LIMIT=(int, 1000000),
+    AI_TOOL_RESULT_MAX_CHARS=(int, 6000),
+    # 成本估算（元/百万 tokens，含缓存命中价；未列模型用 DEEPSEEK_* 兜底价）
+    AI_MODEL_COST_JSON=(dict, {
+        'deepseek-v4-flash': {'input_per_m': 1.5, 'output_per_m': 4.5, 'cache_read_per_m': 0.05},
+        'deepseek-v4-pro': {'input_per_m': 4.5, 'output_per_m': 13.5, 'cache_read_per_m': 0.15},
+    }),
 )
 
 environ.Env.read_env(BASE_DIR / '.env')
@@ -175,6 +196,24 @@ AI_LLM_ENABLED = env('AI_LLM_ENABLED')
 AI_LLM_API_URL = env('AI_LLM_API_URL')
 AI_LLM_API_KEY = env('AI_LLM_API_KEY')
 AI_LLM_MODEL = env('AI_LLM_MODEL')
+
+# ---- AI 工作台配置（DeepSeek + LangGraph）----
+DEEPSEEK_API_KEY = env('DEEPSEEK_API_KEY')
+DEEPSEEK_BASE_URL = env('DEEPSEEK_BASE_URL')
+DEEPSEEK_FAST_MODEL = env('DEEPSEEK_FAST_MODEL')
+DEEPSEEK_REASON_MODEL = env('DEEPSEEK_REASON_MODEL')
+DEEPSEEK_TIMEOUT_SECONDS = env('DEEPSEEK_TIMEOUT_SECONDS')
+DEEPSEEK_MAX_TOOL_ROUNDS = env('DEEPSEEK_MAX_TOOL_ROUNDS')
+DEEPSEEK_TEMPERATURE = env('DEEPSEEK_TEMPERATURE')
+AI_CONTEXT_SOFT_TOKENS = env('AI_CONTEXT_SOFT_TOKENS')
+AI_CONTEXT_HARD_TOKENS = env('AI_CONTEXT_HARD_TOKENS')
+AI_CONTEXT_RECENT_MESSAGES = env('AI_CONTEXT_RECENT_MESSAGES')
+AI_CONTEXT_SUMMARY_ENABLED = env('AI_CONTEXT_SUMMARY_ENABLED')
+AI_MAX_MESSAGES_PER_CONVERSATION = env('AI_MAX_MESSAGES_PER_CONVERSATION')
+AI_DAILY_REQUEST_LIMIT = env('AI_DAILY_REQUEST_LIMIT')
+AI_DAILY_TOKEN_LIMIT = env('AI_DAILY_TOKEN_LIMIT')
+AI_TOOL_RESULT_MAX_CHARS = env('AI_TOOL_RESULT_MAX_CHARS')
+AI_MODEL_COST_JSON = env('AI_MODEL_COST_JSON')
 
 # ---- 飞书推送 ----
 FEISHU_USER_ID = env('FEISHU_USER_ID')

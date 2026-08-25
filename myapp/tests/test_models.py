@@ -98,3 +98,30 @@ class HeatSnapshotTest(TestCase):
 
     def test_first_seen_default(self):
         self.assertIsNone(self.a.first_seen_at)
+
+
+from django.contrib.auth.models import User
+from myapp.models import AiApproval, AiConversation, AiMessage, AiToolRun, AiUsage
+
+class AiModelsTest(TestCase):
+    def setUp(self):
+        self.u = User.objects.create_user(username='u1', password='p')
+        self.c = AiConversation.objects.create(user=self.u, title='新对话')
+
+    def test_message_and_tool_run(self):
+        m = AiMessage.objects.create(conversation=self.c, role='user', content='你好')
+        r = AiToolRun.objects.create(conversation=self.c, message=m, tool_name='query_hot_topics',
+                                     arguments={'platform': 'weibo'}, status='success', latency_ms=12)
+        self.assertEqual(AiMessage.objects.filter(conversation=self.c).count(), 1)
+        self.assertEqual(AiToolRun.objects.get(pk=r.pk).tool_name, 'query_hot_topics')
+        self.assertEqual(str(self.c.title), '新对话')
+
+    def test_usage_defaults(self):
+        u = AiUsage.objects.create(model='deepseek-v4-flash', input_tokens=10, output_tokens=5, total_tokens=15)
+        self.assertEqual(u.cache_read_tokens, 0)
+
+    def test_approval(self):
+        a = AiApproval.objects.create(conversation=self.c, tool_name='push_feishu',
+                                      arguments={'format': 'excel'}, description='推送今日速报')
+        self.assertEqual(a.status, AiApproval.Status.PENDING)
+        self.assertEqual(AiApproval.objects.filter(conversation=self.c).count(), 1)

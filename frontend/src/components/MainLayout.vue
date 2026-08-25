@@ -1,21 +1,45 @@
 <template>
   <div class="app-shell">
     <!-- 左导航 -->
-    <aside class="sidebar" :class="{ open: sidebarOpen }">
-      <div class="logo">
-        <router-link to="/">🔥 每日热点</router-link>
+    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed, open: sidebarOpen }">
+      <div class="sidebar-head">
+        <router-link to="/" class="logo" @click="closeSidebar">
+          <span class="logo-icon">🔥</span>
+          <span class="logo-text nav-label">每日热点</span>
+        </router-link>
+        <button class="collapse-btn" :title="sidebarCollapsed ? '展开侧栏' : '收起侧栏'" @click="toggleSidebarCollapsed">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path v-if="!sidebarCollapsed" d="M15 6l-6 6 6 6"/>
+            <path v-else d="M9 6l6 6-6 6"/>
+          </svg>
+        </button>
       </div>
+
       <nav class="side-nav">
         <router-link to="/" class="nav-item" @click="closeSidebar">
-          <span class="nav-icon">🏠</span>热点浏览
+          <span class="nav-icon">🏠</span><span class="nav-label">热点浏览</span>
         </router-link>
         <router-link to="/ai" class="nav-item" @click="closeSidebar">
-          <span class="nav-icon">🤖</span>AI 工作台
+          <span class="nav-icon">🤖</span><span class="nav-label">AI 工作台</span>
         </router-link>
+
+        <!-- 统一按钮：一键采集 -->
+        <button class="nav-item" :class="{ collecting }" :disabled="collecting" @click="handleCollect">
+          <span class="nav-icon">📥</span>
+          <span class="nav-label">{{ collecting ? '采集中…' : '一键采集' }}</span>
+        </button>
+        <!-- 统一按钮：采集状态 -->
         <router-link to="/collection" class="nav-item" @click="closeSidebar">
-          <span class="nav-icon">📊</span>采集状态
+          <span class="nav-icon">📊</span><span class="nav-label">采集状态</span>
         </router-link>
       </nav>
+
+      <!-- 左下角设置（与导航按钮同风格） -->
+      <div class="sidebar-foot">
+        <button class="nav-item" @click="showSettings = true">
+          <span class="nav-icon">⚙️</span><span class="nav-label">设置</span>
+        </button>
+      </div>
     </aside>
 
     <!-- 遮罩（移动端） -->
@@ -26,19 +50,26 @@
       <header class="topbar">
         <button class="hamburger" aria-label="菜单" @click="toggleSidebar">☰</button>
         <h1 class="page-title">{{ pageTitle }}</h1>
-        <div class="topbar-actions">
-          <button class="btn-refresh" :disabled="refreshing" :title="refreshing ? '刷新中...' : '刷新热点数据'" @click="handleRefresh">
-            {{ refreshing ? '⏳' : '🔄' }}
-          </button>
-          <template v-if="!auth.isLoggedIn">
-            <button class="btn-auth" @click="showLogin = true">登录</button>
-            <button class="btn-auth btn-auth-primary" @click="showRegister = true">注册</button>
-          </template>
-          <template v-else>
-            <span class="user-greeting">👤 {{ auth.user?.nickname || auth.user?.username }}</span>
-            <a v-if="auth.isAdmin" href="http://127.0.0.1:8000/admin/" target="_blank" class="btn-admin">⚙️ 管理</a>
-            <button class="btn-auth" @click="handleLogout">退出</button>
-          </template>
+
+        <!-- 各平台：放在顶部标题栏（仅首页） -->
+        <div class="topbar-platforms">
+          <div class="topbar-tabs">
+            <button
+              v-if="['home', 'platform'].includes(route.name)"
+              class="overview-tab"
+              :class="{ active: route.name === 'home' }"
+              @click="router.push('/')"
+            >
+              🔥 热点总览
+            </button>
+            <PlatformTabs
+              v-if="['home', 'platform'].includes(route.name)"
+              :platforms="platforms"
+              :active-slug="route.name === 'platform' ? String(route.params.slug || '') : ''"
+              compact
+              @select="onPlatformSelect"
+            />
+          </div>
         </div>
       </header>
 
@@ -50,34 +81,69 @@
 
     <LoginModal :visible="showLogin" @close="showLogin = false" @switch="onSwitch" />
     <RegisterModal :visible="showRegister" @close="showRegister = false" @switch="onSwitch" />
+    <SettingsModal
+      :visible="showSettings"
+      :theme="theme"
+      @close="showSettings = false"
+      @toggle-theme="onToggleTheme"
+      @open-login="showSettings = false; showLogin = true"
+      @open-register="showSettings = false; showRegister = true"
+      @logout="handleLogout"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { refreshData } from '../api'
+import { refreshData, getPlatforms } from '../api'
+import { toggleTheme, getTheme } from '../utils/theme'
 import LoginModal from './LoginModal.vue'
 import RegisterModal from './RegisterModal.vue'
+import SettingsModal from './SettingsModal.vue'
+import PlatformTabs from './PlatformTabs.vue'
 
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 
 const showLogin = ref(false)
 const showRegister = ref(false)
-const refreshing = ref(false)
 const sidebarOpen = ref(false)
+const theme = ref(getTheme())
+const showSettings = ref(false)
+const platforms = ref([])
+const collecting = ref(false)
+
+// 侧栏收起（桌面端），持久化
+const SIDEBAR_KEY = 'hot-topics-sidebar'
+const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_KEY) === '1')
+function toggleSidebarCollapsed() {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+  localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed.value ? '1' : '0')
+}
 
 const TITLES = {
-  home: '热点浏览',
+  home: '热点总览',
+  platform: '平台热榜',
   'article-detail': '热点详情',
   'ai-workbench': 'AI 工作台',
   collection: '采集状态',
   'not-found': '页面未找到',
 }
 
-const pageTitle = computed(() => TITLES[route.name] || '每日热点')
+const pageTitle = computed(() => {
+  if (route.name === 'platform') {
+    const p = platforms.value.find(x => x.slug === route.params.slug)
+    return p ? `${p.name} 热榜` : '平台热榜'
+  }
+  return TITLES[route.name] || '每日热点'
+})
+
+function onToggleTheme() {
+  theme.value = toggleTheme()
+}
 
 function toggleSidebar() {
   sidebarOpen.value = !sidebarOpen.value
@@ -96,24 +162,37 @@ function onSwitch(target) {
   }
 }
 
-async function handleRefresh() {
-  refreshing.value = true
+// ---- 各平台（顶栏，首页/平台页） ----
+onMounted(async () => {
+  try {
+    platforms.value = await getPlatforms()
+  } catch (_) { /* 平台加载失败不阻塞 */ }
+})
+function onPlatformSelect(slug) {
+  router.push(`/platform/${slug}`)
+}
+
+// ---- 一键采集 / 刷新 ----
+async function handleCollect() {
+  if (collecting.value) return
+  collecting.value = true
   try {
     const res = await refreshData()
     if (res.success) {
-      alert(res.detail ? `${res.message} — ${res.detail}` : res.message || '刷新完成')
+      alert(res.detail ? `${res.message} — ${res.detail}` : res.message || '采集完成')
       window.location.reload()
     } else {
-      alert('刷新失败：' + (res.message || '未知错误'))
+      alert('采集失败：' + (res.message || '未知错误'))
     }
   } catch (e) {
-    alert('刷新失败：' + (e.response?.data?.message || e.message))
+    alert('采集失败：' + (e.response?.data?.message || e.message))
   } finally {
-    refreshing.value = false
+    collecting.value = false
   }
 }
 
 async function handleLogout() {
+  showSettings.value = false
   await auth.logoutAction()
 }
 </script>
@@ -131,35 +210,80 @@ async function handleLogout() {
   border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
-  padding: 16px 12px;
+  padding: 0 12px;
   position: sticky;
   top: 0;
   height: 100vh;
   z-index: 20;
+  transition: width 0.2s ease;
+}
+.sidebar.collapsed {
+  width: 64px;
+}
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 16px 4px 16px 12px; /* logo 与导航项左边距(12px)对齐 */
+}
+.sidebar.collapsed .sidebar-head {
+  justify-content: flex-end; /* 收起时 logo 隐藏，展开箭头靠右 */
+  padding-left: 4px;
+}
+.sidebar.collapsed .logo {
+  display: none; /* 收起时隐藏火苗 logo */
 }
 .logo {
-  font-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--text-primary);
-  padding: 4px 10px 16px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sidebar.collapsed .logo {
+  justify-content: center;
+}
+.collapse-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: all 0.15s;
+}
+.collapse-btn:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
 }
 .side-nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
   flex: 1;
+  min-height: 0;
 }
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
   padding: 10px 12px;
   border-radius: 10px;
   font-size: 14px;
   color: var(--text-secondary);
   transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+  overflow: hidden;
+  text-align: left;
 }
-.nav-item:hover {
+.nav-item:hover:not(:disabled) {
   background: var(--bg-card-hover);
   color: var(--text-primary);
 }
@@ -168,9 +292,31 @@ async function handleLogout() {
   color: #fff;
   font-weight: 600;
 }
+.nav-item:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
 .nav-icon {
   font-size: 16px;
+  flex: none;
+  width: 20px;
+  text-align: center;
 }
+/* 侧栏收起态：隐藏文字 */
+.sidebar.collapsed .nav-label,
+.sidebar.collapsed .logo-text {
+  display: none;
+}
+.sidebar.collapsed .nav-item {
+  justify-content: center;
+  padding: 10px 0;
+}
+/* 左下角设置（与导航按钮同风格） */
+.sidebar-foot {
+  border-top: 1px solid var(--border-color);
+  padding: 8px 0;
+}
+
 .shell-main {
   flex: 1;
   min-width: 0;
@@ -202,65 +348,45 @@ async function handleLogout() {
   font-weight: 700;
   color: var(--text-primary);
   margin: 0;
+  flex: none;
 }
-.topbar-actions {
-  margin-left: auto;
+.topbar-platforms {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+.topbar-tabs {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.btn-refresh {
-  font-size: 16px;
-  padding: 4px 8px;
-  border-radius: 14px;
+.topbar-tabs::-webkit-scrollbar {
+  display: none;
+}
+.overview-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-radius: 24px;
+  border: 1.5px solid var(--color-accent);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-accent);
   background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  cursor: pointer;
-  transition: background 0.2s;
+  white-space: nowrap;
+  transition: all 0.15s;
 }
-.btn-refresh:hover:not(:disabled) {
+.overview-tab:hover {
   background: var(--bg-card-hover);
 }
-.btn-refresh:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-.btn-auth {
-  font-size: 13px;
-  padding: 5px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.btn-auth:hover {
-  color: var(--text-primary);
-  border-color: var(--text-secondary);
-}
-.btn-auth-primary {
+.overview-tab.active {
   background: var(--color-accent);
   color: #fff;
-  border-color: var(--color-accent);
-}
-.btn-auth-primary:hover {
-  background: var(--color-accent-strong);
-  color: #fff;
-}
-.user-greeting {
-  font-size: 13px;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-.btn-admin {
-  font-size: 12px;
-  padding: 4px 12px;
-  border-radius: 14px;
-  background: var(--color-cyan);
-  color: #fff;
-  text-decoration: none;
-  white-space: nowrap;
 }
 .shell-content {
   flex: 1;
@@ -270,19 +396,36 @@ async function handleLogout() {
   display: none;
 }
 
-/* 移动端：侧栏折叠 */
+/* 移动端：侧栏折叠抽屉（忽略收起态，显示完整） */
 @media (max-width: 768px) {
-  .sidebar {
+  .sidebar,
+  .sidebar.collapsed {
     position: fixed;
     left: 0;
     top: 0;
     bottom: 0;
+    width: 200px !important;
     transform: translateX(-100%);
     transition: transform 0.25s ease;
     height: 100vh;
   }
-  .sidebar.open {
+  .sidebar.open,
+  .sidebar.collapsed.open {
     transform: translateX(0);
+  }
+  .sidebar.collapsed .nav-label,
+  .sidebar.collapsed .logo-text {
+    display: inline;
+  }
+  .sidebar.collapsed .logo {
+    display: flex;
+  }
+  .sidebar.collapsed .sidebar-head {
+    justify-content: space-between;
+  }
+  .sidebar.collapsed .nav-item {
+    justify-content: flex-start;
+    padding: 10px 12px;
   }
   .sidebar-mask {
     display: block;
@@ -296,6 +439,9 @@ async function handleLogout() {
   }
   .shell-content {
     padding: 16px;
+  }
+  .collapse-btn {
+    display: none;
   }
 }
 </style>

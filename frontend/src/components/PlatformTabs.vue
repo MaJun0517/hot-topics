@@ -1,5 +1,5 @@
 <template>
-  <div class="platform-tabs">
+  <div class="platform-tabs" :class="{ compact }">
     <button
       v-for="p in platforms"
       :key="p.slug"
@@ -18,6 +18,7 @@
 defineProps({
   platforms: { type: Array, required: true },
   activeSlug: { type: String, default: '' },
+  compact: { type: Boolean, default: false }, // 顶栏紧凑版（无吸顶/无大间距）
 })
 defineEmits(['select'])
 
@@ -69,5 +70,29 @@ function tabStyle(p, isActive) {
 }
 .tab-name {
   white-space: nowrap;
+}
+
+/* 顶栏紧凑版 */
+.platform-tabs.compact {
+  position: static;
+  margin: 0;
+  padding: 0;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.platform-tabs.compact::-webkit-scrollbar {
+  display: none;
+}
+.platform-tabs.compact .tab {
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border-width: 1.5px;
+  gap: 5px;
+}
+.platform-tabs.compact .tab-icon {
+  font-size: 15px;
 }
 </style>

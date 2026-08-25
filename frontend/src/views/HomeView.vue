@@ -1,153 +1,154 @@
 <template>
-  <div class="home-layout">
-    <!-- 左栏：主要内容 -->
-    <div class="main-col">
-      <!-- 上升话题 -->
-      <RisingTopics />
-      <!-- 平台大标签 -->
-      <PlatformTabs
-        :platforms="platforms"
-        :activeSlug="activeSlug"
-        @select="onPlatformChange"
-      />
-      <!-- 当前平台名称 -->
-      <div class="section-header" v-if="currentPlatform">
-        <span class="section-icon">{{ currentPlatform.icon }}</span>
-        <h2 class="section-title">
-          {{ currentPlatform.name }}
-          {{ isRanked ? '热榜' : '热门内容' }}
-        </h2>
-        <span class="section-count">{{ totalCount }} 条</span>
+  <div class="homepage">
+    <!-- 顶部数据概览条 -->
+    <StatsStrip :stats="stats" />
+
+    <div class="home-layout">
+      <!-- 左栏：聚合内容 -->
+      <div class="main-col">
+        <!-- 今日跨平台最热 -->
+        <section class="home-section">
+          <div class="section-head">
+            <h3 class="section-title">🔥 今日跨平台最热</h3>
+          </div>
+          <ol v-if="hotList.length" class="hot-list">
+            <li v-for="(a, i) in hotList" :key="a.id" class="hot-row" @click="goArticle(a)">
+              <span class="hot-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
+              <span class="hot-title">{{ a.title }}</span>
+              <span class="hot-tag" :style="tagStyle(a.platform)">{{ platformName(a.platform) }}</span>
+              <span class="hot-heat">{{ fmtHeat(a.heat_score) }}</span>
+            </li>
+          </ol>
+          <div v-else class="empty">暂无热点数据，运行「一键采集」抓取</div>
+        </section>
+
+        <!-- 各平台热榜 -->
+        <section class="home-section">
+          <div class="section-head">
+            <h3 class="section-title">📊 各平台热榜</h3>
+          </div>
+          <div class="platform-grid">
+            <div v-for="p in platformCards" :key="p.slug" class="platform-card">
+              <router-link :to="`/platform/${p.slug}`" class="pc-head">
+                <span class="pc-icon">{{ p.icon }}</span>
+                <span class="pc-name">{{ p.name }}</span>
+                <span class="pc-more">›</span>
+              </router-link>
+              <ol v-if="p.items.length" class="pc-list">
+                <li v-for="(a, i) in p.items" :key="a.id" class="pc-row" @click="goArticle(a)">
+                  <span class="pc-rank">{{ i + 1 }}</span>
+                  <span class="pc-title">{{ a.title }}</span>
+                  <span class="pc-heat">{{ fmtHeat(a.heat_score) }}</span>
+                </li>
+              </ol>
+              <div v-else class="pc-empty">暂无数据</div>
+            </div>
+          </div>
+        </section>
       </div>
-      <!-- 错误提示 -->
-      <div v-if="error" class="error-msg">{{ error }}</div>
-      <!-- 排行榜模式（前 3 可见，其余折叠展开） -->
-      <ArticleList v-else-if="isRanked" :articles="articles" />
-      <!-- 信息流模式（10 条起 + 无限滚动） -->
-      <FeedGrid
-        v-else
-        :articles="articles"
-        :hasMore="hasMore"
-        :loadingMore="loadingMore"
-        @load-more="loadMore"
-      />
-      <div v-if="loading" class="loading">加载中...</div>
-    </div>
-    <!-- 右栏：AI 趋势解读 -->
-    <div class="side-col">
-      <TrendSidebar :platform="activeSlug" />
+
+      <!-- 右栏：AI 趋势解读（全平台） -->
+      <div class="side-col">
+        <TrendSidebar :platform="null" />
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
+import api from '../api'
 import { getPlatforms, getArticles } from '../api'
-import PlatformTabs from '../components/PlatformTabs.vue'
-import ArticleList from '../components/ArticleList.vue'
-import FeedGrid from '../components/FeedGrid.vue'
+import StatsStrip from '../components/StatsStrip.vue'
 import TrendSidebar from '../components/TrendSidebar.vue'
-import RisingTopics from '../components/RisingTopics.vue'
 
-const route = useRoute()
 const router = useRouter()
 
-const PAGE_SIZE = 10
-
 const platforms = ref([])
-const articles = ref([])
-const activeSlug = ref(route.query.platform || '')
-const loading = ref(false)
-const loadingMore = ref(false)
-const error = ref('')
-const currentPage = ref(1)
-const hasMore = ref(true)
+const sources = ref([])
+const globalArticles = ref([])
 const totalCount = ref(0)
+const loaded = ref(false)
 
-const currentPlatform = computed(() =>
-  platforms.value.find(p => p.slug === activeSlug.value) || null
-)
+const stats = computed(() => ({
+  total: totalCount.value,
+  platformCount: platforms.value.length,
+  lastCollected: lastCollectedText(),
+  healthy: sources.value.filter(s => !s.last_result?.error).length,
+  failing: sources.value.filter(s => !!s.last_result?.error).length,
+}))
 
-const isRanked = computed(() =>
-  currentPlatform.value?.display_type === 'ranked'
-)
+const hotList = computed(() => globalArticles.value.slice(0, 10))
+
+// 按平台分组（每个平台取前 5），未命中平台展示为空卡
+const platformCards = computed(() => {
+  const map = {}
+  for (const a of globalArticles.value) {
+    if (!map[a.platform]) map[a.platform] = []
+    if (map[a.platform].length < 5) map[a.platform].push(a)
+  }
+  return platforms.value.map(p => ({ ...p, items: map[p.slug] || [] }))
+})
+
+function platformName(slug) {
+  return platforms.value.find(p => p.slug === slug)?.name || slug
+}
+function tagStyle(slug) {
+  const p = platforms.value.find(x => x.slug === slug)
+  if (!p?.color) return {}
+  return { borderColor: p.color + '40', color: p.color }
+}
+function fmtHeat(h) {
+  if (h == null) return '—'
+  if (h >= 10000) return (h / 10000).toFixed(1) + '万'
+  return String(h)
+}
+function lastCollectedText() {
+  let max = null
+  for (const s of sources.value) {
+    if (s.last_collected_at && (!max || s.last_collected_at > max)) max = s.last_collected_at
+  }
+  if (!max) return '从未'
+  const diff = Date.now() - new Date(max).getTime()
+  const min = Math.floor(diff / 60000)
+  if (min < 1) return '刚刚'
+  if (min < 60) return `${min} 分钟前`
+  const hr = Math.floor(min / 60)
+  if (hr < 24) return `${hr} 小时前`
+  return `${Math.floor(hr / 24)} 天前`
+}
+function goArticle(a) {
+  router.push(`/article/${a.id}`)
+}
 
 onMounted(async () => {
   try {
     platforms.value = await getPlatforms()
-    // 默认平台取第一个启用平台，不再硬编码
-    if (!activeSlug.value && platforms.value.length > 0) {
-      activeSlug.value = platforms.value[0].slug
-    }
-    await fetchArticles()
-  } catch {
-    error.value = '加载失败，请检查网络后刷新页面'
+  } catch { /* 不阻塞 */ }
+  try {
+    const [col, arts] = await Promise.all([
+      api.get('/collection-status/').then(r => r.data).catch(() => ({ sources: [] })),
+      getArticles({ ordering: '-heat_score', page_size: 30 }).catch(() => ({ results: [], count: 0 })),
+    ])
+    sources.value = col.sources || []
+    globalArticles.value = arts.results || []
+    totalCount.value = arts.count || 0
+  } finally {
+    loaded.value = true
   }
 })
-
-async function fetchArticles() {
-  loading.value = true
-  error.value = ''
-  try {
-    const data = await getArticles({
-      platform: activeSlug.value,
-      ordering: '-heat_score',
-      page_size: PAGE_SIZE,
-      page: 1,
-    })
-    articles.value = data.results || []
-    totalCount.value = data.count || 0
-    hasMore.value = !!data.next
-    currentPage.value = 1
-  } catch {
-    error.value = '热点数据加载失败'
-    articles.value = []
-  } finally {
-    loading.value = false
-  }
-}
-
-async function loadMore() {
-  if (loadingMore.value || !hasMore.value) return
-  loadingMore.value = true
-  try {
-    const nextPage = currentPage.value + 1
-    const data = await getArticles({
-      platform: activeSlug.value,
-      ordering: '-heat_score',
-      page_size: PAGE_SIZE,
-      page: nextPage,
-    })
-    articles.value = [...articles.value, ...(data.results || [])]
-    totalCount.value = data.count || 0
-    hasMore.value = !!data.next
-    currentPage.value = nextPage
-  } catch {
-    // 静默失败，保留已加载数据
-  } finally {
-    loadingMore.value = false
-  }
-}
-
-function onPlatformChange(slug) {
-  activeSlug.value = slug
-  router.replace({ query: { platform: slug } })
-  // 重置分页状态
-  currentPage.value = 1
-  hasMore.value = true
-  totalCount.value = 0
-  fetchArticles()
-}
 </script>
 
 <style scoped>
+.homepage {
+  max-width: 1360px;
+  margin: 0 auto;
+}
 .home-layout {
   display: flex;
   gap: 24px;
   align-items: flex-start;
-  max-width: 1100px;
-  margin: 0 auto;
   padding: 0 20px;
 }
 .main-col {
@@ -158,41 +159,175 @@ function onPlatformChange(slug) {
   flex: 0 0 280px;
 }
 
-.section-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 2px solid var(--border-color);
+.home-section {
+  margin-bottom: 28px;
 }
-.section-icon {
-  font-size: 24px;
+.section-head {
+  margin-bottom: 14px;
 }
 .section-title {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--text-primary);
   margin: 0;
 }
-.section-count {
+
+/* 今日跨平台最热 */
+.hot-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--bg-card);
+}
+.hot-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.hot-row:last-child {
+  border-bottom: none;
+}
+.hot-row:hover {
+  background: var(--bg-card-hover);
+}
+.hot-rank {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--bg-primary);
+  color: var(--text-muted);
+}
+.hot-rank.top {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.hot-title {
+  flex: 1;
+  color: var(--text-primary);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hot-tag {
+  flex: none;
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 8px;
+  border: 1px solid;
+}
+.hot-heat {
+  flex: none;
+  width: 64px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* 各平台热榜 */
+.platform-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+.platform-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  overflow: hidden;
+  transition: box-shadow 0.2s;
+}
+.platform-card:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+.pc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color);
+  text-decoration: none;
+}
+.pc-head:hover {
+  background: var(--bg-card-hover);
+}
+.pc-icon {
+  font-size: 18px;
+}
+.pc-name {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.pc-more {
+  color: var(--text-muted);
+  font-size: 16px;
+}
+.pc-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.pc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.pc-row:hover {
+  background: var(--bg-card-hover);
+}
+.pc-rank {
+  flex: none;
+  width: 16px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+}
+.pc-title {
+  flex: 1;
+  color: var(--text-primary);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-heat {
+  flex: none;
   font-size: 12px;
   color: var(--text-muted);
-  background: var(--bg-card);
-  padding: 2px 10px;
-  border-radius: 10px;
-  margin-left: auto;
 }
-.error-msg {
+.pc-empty {
+  padding: 16px;
   text-align: center;
-  padding: 40px;
-  color: #e94560;
-  font-size: 14px;
-}
-.loading {
-  text-align: center;
-  padding: 40px;
+  font-size: 12px;
   color: var(--text-muted);
+}
+.empty {
+  text-align: center;
+  padding: 48px 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-card);
 }
 
 @media (max-width: 900px) {

@@ -19,7 +19,6 @@
         </button>
       </div>
     </div>
-    <div v-if="disabled" class="streaming-hint">⏳ AI 思考中…</div>
   </div>
 </template>
 
@@ -105,10 +104,5 @@ function handleSend() {
 .btn-send:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-.streaming-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-top: 6px;
 }
 </style>

@@ -1,5 +1,19 @@
 # 已知问题 & 修复记录
 
+## 2026-08-25 前端重构：AI 工作台 + App Shell
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 审批卡/工具错误等硬编码颜色（`#fbbf24/#fffbeb/#ef4444`） | 未走令牌，深色模式无从谈起 | 全部改语义令牌（`--color-warn/error/success` 等），并新增 `[data-theme=dark]` 令牌覆盖块实现**全站深色模式**（main.js 读 localStorage） |
+| 侧栏一直处于折叠样式 | `frame.dataset.sidebarCollapsed = undefined` 会把属性写成字符串 `"undefined"`（dataset 赋值 undefined 不删除属性） | 改用 `delete frame.dataset.*` 移除属性 |
+| 顶栏「刷新/主题」与侧栏「一键采集/设置弹窗」功能重复 | 上轮新增一键采集 + 设置弹窗 | 顶栏移除刷新/主题/登录按钮，统一收进左下角设置弹窗（系统设置+账号管理）；采集走侧栏「一键采集」 |
+| AI 工作台体验单薄 | 旧版是平铺消息列表 + 下拉用量 | 按 deepseek-harness 参考重构：三栏壳（会话侧栏/对话/详情）、落地开场视图、**节点式消息**（用户气泡/上下文注入/工具卡/图表/审批/深潜状态/统计行/回合尾部）、详情栏编排日志（turn/step/tool 实时） |
+| `done` 事件缺用量 | 统计行需要真实 token/成本 | `streaming.py` 的 `_done_event` 携带 `usage/tool_rounds/cost`（复用 `cost.py: estimate_cost`） |
+| 首页/采集页「上升话题」区块常空且冗余 | 依赖最近 6h 采集 + ≥50% 热度环比 | 已从首页与采集页移除（后端 `detect_rising_topics` 保留，未删） |
+| 无聚合首页，`/` 即平台页 | 平台标签在顶栏、`/` 直接显示单平台内容 | 重做聚合首页：数据概览条 + 今日跨平台最热 + 各平台热榜 + AI 趋势解读；平台内容独立为 `/platform/:slug`（PlatformView），顶栏加「热点总览」标签 |
+| 平台页标题重复 | 顶栏标题「平台热榜」+ 页内「平台 热榜」 | 顶栏标题显示当前平台名（如「百度 热榜」），页内标题删除 |
+| `test_ai_chart` 环境性失败 | `.env` 配了 `DEEPSEEK_API_KEY` 时图表 LLM 成功，不打兜底 WARNING，`assertLogs` 断言失败 | 非代码问题：测试环境去掉 key 即通过 |
+
 ## 2026-08-25 P2/P3 工作台 & 前端重构
 
 | 问题 | 根因 | 修复 |

@@ -43,14 +43,14 @@ function safeJson(v, fallback) {
 
 <style scoped>
 .tool-card {
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-node);
   border-radius: 10px;
   background: var(--bg-card);
   padding: 10px 14px;
-  max-width: 560px;
+  max-width: 640px;
 }
 .tool-card.is-error {
-  border-color: #f87171;
+  border-color: var(--color-error);
 }
 .tool-head {
   display: flex;
@@ -71,7 +71,10 @@ function safeJson(v, fallback) {
   margin-left: auto;
 }
 .tool-status.error {
-  color: #dc2626;
+  color: var(--color-error);
+}
+.tool-status.success {
+  color: var(--color-success);
 }
 .tool-block {
   margin-top: 6px;

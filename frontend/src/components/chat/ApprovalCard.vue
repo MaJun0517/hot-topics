@@ -37,20 +37,20 @@ const argsText = computed(() => JSON.stringify(props.approval?.arguments || {}, 
 
 <style scoped>
 .approval-card {
-  border: 1px solid #fbbf24;
+  border: 1px solid var(--color-warn);
   border-radius: 10px;
-  background: #fffbeb;
+  background: var(--color-warn-bg);
   padding: 10px 14px;
   max-width: 560px;
 }
 .approval-card.resolved {
-  border-color: var(--border-color);
+  border-color: var(--border-node);
   background: var(--bg-card);
 }
 .approval-title {
   font-weight: 600;
   font-size: 13px;
-  color: #92400e;
+  color: var(--color-warn);
 }
 .approval-body {
   margin-top: 6px;
@@ -69,8 +69,8 @@ const argsText = computed(() => JSON.stringify(props.approval?.arguments || {}, 
 .approval-json {
   font-size: 12px;
   color: var(--text-secondary);
-  background: #fff;
-  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  border: 1px solid var(--border-node);
   border-radius: 6px;
   padding: 6px 8px;
   overflow-x: auto;
@@ -99,7 +99,7 @@ const argsText = computed(() => JSON.stringify(props.approval?.arguments || {}, 
   color: #fff;
 }
 .btn-reject {
-  background: #ef4444;
+  background: var(--color-error);
   color: #fff;
 }
 .btn-approve:hover:not(:disabled),

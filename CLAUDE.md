@@ -21,7 +21,7 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 - **入库**：`save_items` 按 `(platform, source_url)` **upsert + 下榜删除** + `HeatSnapshot` 热度快照，保留文章 id 与 AI 分析字段
 - **AI 工作台**：`myapp/services/ai_agent/`（LangGraph 图 / 工具注册表 / SSE 流式 / 审批 / 用量）；DeepSeek fast/reason 两档；**类 Claude 写操作审批**（`interrupt()` → SSE `approval_required` → resolve 端点续跑）
 - **匿名可用**：AI 端点无登录门槛，未登录落 `guest` 用户作用域（`views._effective_user_id`）；登录可选（个人会话持久化）
-- **前端**：App Shell（`MainLayout` 左导航 + 顶栏）；路由 `/` 首页 · `/article/:id` 详情 · `/ai` 工作台 · `/collection` 采集状态；白底冷色设计令牌（`frontend/src/assets/styles/variables.css`）
+- **前端**：App Shell（`MainLayout` 可收起左导航 + 顶栏平台标签 + 左下角设置弹窗）；路由 `/` 热点总览（聚合首页：概览条+跨平台最热+各平台热榜+AI趋势）· `/platform/:slug` 平台页 · `/article/:id` 详情 · `/ai` 工作台 · `/collection` 采集状态；**深色模式** `html[data-theme=dark]` 令牌覆盖（`frontend/src/assets/styles/variables.css`）+ localStorage 持久化
 - **结构化字段**：`hot_level`(0/3/5) 与 `ai_summary_type`(platform/cross) 取代 emoji 字符串匹配与 `[Cross]` 前缀协议
 - **新库初始化**：`migrate` → `seed_platforms` → `seed_sources` → `createsuperuser`
 

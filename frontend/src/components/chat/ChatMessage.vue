@@ -1,11 +1,14 @@
 <template>
   <div class="chat-msg" :class="msg.type">
     <template v-if="msg.type === 'user'">
-      <div class="bubble user">{{ msg.content }}</div>
+      <div class="user-stack">
+        <div class="bubble user">{{ msg.content }}</div>
+        <span v-if="msg.time" class="user-time">{{ msg.time }}</span>
+      </div>
     </template>
 
     <template v-else-if="msg.type === 'assistant'">
-      <div class="bubble assistant">
+      <div class="assistant-node">
         <div v-if="msg.content" class="md" v-html="rendered"></div>
         <div v-else class="typing">…</div>
       </div>
@@ -20,6 +23,13 @@
       :busy="msg.busy"
       @resolve="(approve) => $emit('resolve-approval', msg.approval, approve)"
     />
+    <DeepDivingStatus v-else-if="msg.type === 'deep-diving'" :started-at="msg.startedAt" />
+    <StatsLine v-else-if="msg.type === 'stats'" :stats="msg.stats" />
+    <TurnTail
+      v-else-if="msg.type === 'turn-tail'"
+      :content="msg.content"
+      @regenerate="$emit('regenerate')"
+    />
   </div>
 </template>
 
@@ -30,12 +40,15 @@ import ToolResultCard from './ToolResultCard.vue'
 import ChartCard from './ChartCard.vue'
 import ReportCard from './ReportCard.vue'
 import ApprovalCard from './ApprovalCard.vue'
+import DeepDivingStatus from './DeepDivingStatus.vue'
+import StatsLine from './StatsLine.vue'
+import TurnTail from './TurnTail.vue'
 
 const props = defineProps({
   msg: { type: Object, required: true },
 })
 
-defineEmits(['resolve-approval'])
+defineEmits(['resolve-approval', 'regenerate'])
 
 const rendered = computed(() => {
   try {
@@ -49,33 +62,55 @@ const rendered = computed(() => {
 <style scoped>
 .chat-msg {
   display: flex;
-  margin: 10px 0;
+  margin: 4px 0;
 }
 .chat-msg.user {
   justify-content: flex-end;
 }
-.chat-msg.assistant {
+.chat-msg.assistant,
+.chat-msg.deep-diving,
+.chat-msg.stats,
+.chat-msg.turn-tail,
+.chat-msg.tool,
+.chat-msg.chart,
+.chat-msg.report,
+.chat-msg.approval {
   justify-content: flex-start;
 }
-.bubble {
-  max-width: 640px;
-  padding: 10px 14px;
-  border-radius: 14px;
+.user-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  max-width: 88%;
+}
+.bubble.user {
+  padding: 9px 14px;
+  border-radius: 18px;
+  border-bottom-right-radius: 6px;
+  background: var(--bubble-user-bg);
+  color: var(--bubble-user-text);
   font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
 }
-.bubble.user {
-  background: var(--color-accent);
-  color: #fff;
-  border-bottom-right-radius: 4px;
+.user-time {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding-right: 4px;
 }
-.bubble.assistant {
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
+.assistant-node {
+  max-width: 100%;
+  width: 100%;
+}
+.md {
+  font-size: 14px;
+  line-height: 1.7;
   color: var(--text-primary);
-  border-bottom-left-radius: 4px;
+}
+.md :deep(p) {
+  margin: 8px 0;
 }
 .typing {
   color: var(--text-muted);
@@ -88,24 +123,27 @@ const rendered = computed(() => {
 }
 .md :deep(th),
 .md :deep(td) {
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-node);
   padding: 4px 8px;
   text-align: left;
 }
 .md :deep(th) {
-  background: var(--bg-primary);
+  background: var(--md-code-bg);
 }
 .md :deep(code) {
-  background: var(--bg-primary);
+  background: var(--md-code-bg);
   padding: 1px 5px;
-  border-radius: 4px;
-  font-size: 12px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace;
 }
 .md :deep(pre) {
-  background: var(--bg-primary);
-  padding: 8px;
-  border-radius: 6px;
+  background: var(--md-code-bg);
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-node);
   overflow-x: auto;
+  font-size: 12.5px;
 }
 .md :deep(pre code) {
   background: none;
@@ -113,7 +151,31 @@ const rendered = computed(() => {
 }
 .md :deep(h1),
 .md :deep(h2),
-.md :deep(h3) {
-  margin: 8px 0 4px;
+.md :deep(h3),
+.md :deep(h4) {
+  margin: 14px 0 6px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.md :deep(ul),
+.md :deep(ol) {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+.md :deep(li) {
+  margin: 2px 0;
+}
+.md :deep(blockquote) {
+  margin: 8px 0;
+  padding: 2px 12px;
+  border-left: 3px solid var(--border-node);
+  color: var(--text-secondary);
+}
+.md :deep(a) {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.md :deep(strong) {
+  font-weight: 600;
 }
 </style>

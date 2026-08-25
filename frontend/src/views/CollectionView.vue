@@ -32,20 +32,6 @@
         </div>
       </div>
     </div>
-
-    <div class="block">
-      <h3 class="block-title">🔥 上升话题</h3>
-      <div v-if="rising.length === 0" class="empty">暂无上升话题（需持续采集积累热度快照）</div>
-      <ul v-else class="rising-list">
-        <li v-for="(r, i) in rising" :key="i" class="rising-item">
-          <span class="rising-rank">{{ i + 1 }}</span>
-          <span class="rising-title">{{ r.title }}</span>
-          <span class="rising-platform">{{ r.platform }}</span>
-          <span class="rising-heat">{{ fmtHeat(r.heat) }}</span>
-          <span class="rising-growth">{{ (r.growth_ratio * 100).toFixed(0) }}%</span>
-        </li>
-      </ul>
-    </div>
   </div>
 </template>
 
@@ -54,7 +40,6 @@ import { ref, onMounted } from 'vue'
 import api from '../api'
 
 const sources = ref([])
-const rising = ref([])
 const loading = ref(false)
 const error = ref('')
 
@@ -63,7 +48,6 @@ onMounted(async () => {
   try {
     const data = await api.get('/collection-status/').then(r => r.data)
     sources.value = data.sources || []
-    rising.value = data.rising_topics || []
   } catch (e) {
     error.value = '加载失败：' + (e.response?.data?.detail || e.message)
   } finally {
@@ -110,11 +94,6 @@ function hasResult(s) {
   return !!(r && (r.count != null || r.latency_ms != null || r.error))
 }
 
-function fmtHeat(h) {
-  if (h == null) return '—'
-  if (h >= 10000) return (h / 10000).toFixed(1) + '万'
-  return String(h)
-}
 </script>
 
 <style scoped>
@@ -213,58 +192,6 @@ function fmtHeat(h) {
 }
 .result-error {
   color: #dc2626;
-}
-.rising-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.rising-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--border-color);
-  font-size: 14px;
-}
-.rising-item:last-child {
-  border-bottom: none;
-}
-.rising-rank {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: var(--color-accent);
-  color: #fff;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.rising-title {
-  flex: 1;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rising-platform {
-  font-size: 12px;
-  color: var(--text-muted);
-  background: var(--bg-primary);
-  padding: 1px 8px;
-  border-radius: 8px;
-}
-.rising-heat {
-  font-size: 13px;
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-.rising-growth {
-  font-size: 12px;
-  color: #dc2626;
-  font-weight: 600;
 }
 .error-msg {
   color: #dc2626;

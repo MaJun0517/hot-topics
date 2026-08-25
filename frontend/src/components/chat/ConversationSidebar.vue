@@ -1,17 +1,18 @@
 <template>
   <aside class="sidebar">
-    <div class="sidebar-head">
-      <span class="sidebar-title">会话</span>
+    <div class="sidebar-top">
       <button class="btn-new" :disabled="creating" @click="handleCreate">
-        {{ creating ? '…' : '＋ 新建' }}
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        <span>{{ creating ? '创建中…' : '新建对话' }}</span>
       </button>
     </div>
-    <input
-      v-model="query"
-      class="conv-search"
-      type="search"
-      placeholder="搜索会话…"
-    />
+    <div class="search-row">
+      <div class="search-box">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+        <input v-model="query" type="search" placeholder="搜索会话…" />
+      </div>
+    </div>
+    <div class="section-label">会话</div>
     <div class="conv-list">
       <div
         v-for="c in filtered"
@@ -31,7 +32,7 @@
         </span>
       </div>
       <div v-if="filtered.length === 0 && !loading" class="conv-empty">
-        {{ conversations.length === 0 ? '还没有会话，点「新建」开始' : '无匹配会话' }}
+        {{ conversations.length === 0 ? '还没有会话，点「新建对话」开始' : '无匹配会话' }}
       </div>
     </div>
   </aside>
@@ -91,62 +92,78 @@ function handleDelete(c) {
 
 <style scoped>
 .sidebar {
-  width: 240px;
-  border-right: 1px solid var(--border-color);
-  background: var(--bg-card);
+  width: 100%;
+  height: 100%;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-node);
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
-  position: sticky;
-  top: 56px;
-  align-self: flex-start;
-  border-radius: var(--radius-card) 0 0 var(--radius-card);
+  min-height: 0;
 }
-.sidebar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px;
-  border-bottom: 1px solid var(--border-color);
-}
-.sidebar-title {
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--text-primary);
+.sidebar-top {
+  padding: 12px 12px 8px;
 }
 .btn-new {
-  border: none;
-  background: var(--color-accent);
-  color: #fff;
-  font-size: 12px;
-  padding: 5px 12px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
   border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-node);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background 0.15s;
 }
 .btn-new:hover:not(:disabled) {
-  background: var(--color-accent-strong);
+  background: var(--bg-node-hover);
 }
 .btn-new:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.conv-search {
-  margin: 4px 10px 6px;
-  padding: 6px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  font-size: 12px;
-  color: var(--text-primary);
-  background: var(--bg-secondary);
-  outline: none;
-  width: calc(100% - 20px);
+.search-row {
+  padding: 0 12px 8px;
 }
-.conv-search:focus {
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-node);
+  color: var(--text-muted);
+}
+.search-box:focus-within {
   border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.15);
+}
+.search-box input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.section-label {
+  padding: 8px 16px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.3px;
 }
 .conv-list {
-  padding: 8px;
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+  min-height: 0;
 }
 .conv-item {
   display: flex;
@@ -156,8 +173,9 @@ function handleDelete(c) {
   padding: 8px 10px;
   border-radius: 8px;
   cursor: pointer;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
   transition: background 0.15s;
+  position: relative;
 }
 .conv-main {
   display: flex;
@@ -166,14 +184,15 @@ function handleDelete(c) {
   flex: 1;
 }
 .conv-item:hover {
-  background: var(--bg-card-hover);
+  background: var(--bg-node-hover);
 }
 .conv-item.active {
-  background: var(--bg-card-hover);
+  background: var(--bg-node-hover);
   box-shadow: inset 2px 0 0 var(--color-accent);
 }
 .conv-title {
   font-size: 13px;
+  font-weight: 500;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -201,10 +220,10 @@ function handleDelete(c) {
   border-radius: 4px;
 }
 .op:hover {
-  background: var(--bg-primary);
+  background: var(--bg-node-hover);
 }
 .op-danger:hover {
-  background: #fee2e2;
+  background: var(--color-error-bg);
 }
 .conv-empty {
   font-size: 12px;

@@ -19,6 +19,7 @@ from myapp.models import AiConversation
 from myapp.services.ai_agent.agent_graph import (
     close_loop_graph, get_agent_graph, _default_state, _run_sync,
 )
+from myapp.services.ai_agent.cost import estimate_cost
 from myapp.services.ai_agent.repo import add_message, create_token_usage, get_pending_approval
 
 
@@ -35,6 +36,26 @@ def _get_conversation_model(conversation_id: int) -> str:
     """读取会话的模型档位（同步函数，供 _run_sync 调用）。"""
     return (AiConversation.objects.filter(pk=conversation_id)
             .values_list('model', flat=True).first()) or 'fast'
+
+
+def _done_event(message_id: int | None, model: str, chunk: dict) -> str:
+    """构造 done 事件：携带本轮用量 / 工具轮次 / 估算成本，喂给前端统计行。"""
+    usage = chunk.get('token_usage') or {}
+    input_tokens = usage.get('input_tokens', 0)
+    output_tokens = usage.get('output_tokens', 0)
+    cache_read = usage.get('cache_read_tokens', 0)
+    return _sse('done', {
+        'message_id': message_id,
+        'model': model,
+        'usage': {
+            'input_tokens': input_tokens,
+            'output_tokens': output_tokens,
+            'total_tokens': usage.get('total_tokens', 0),
+            'cache_read_tokens': cache_read,
+        },
+        'tool_rounds': chunk.get('tool_rounds', 0),
+        'cost': round(estimate_cost(model, input_tokens, output_tokens, cache_read), 4),
+    })
 
 
 def _run_async(coro):
@@ -89,7 +110,7 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
             for payload in interrupted:
                 q.put(_sse('approval_required', payload.value))
         else:
-            q.put(_sse('done', {'message_id': saved['id'], 'model': model}))
+            q.put(_done_event(saved['id'], model, chunk))
         usage = chunk.get('token_usage') or {}
         await _run_sync(create_token_usage, user_id=user_id, model=model,
                         conversation_id=conversation_id,
@@ -135,7 +156,7 @@ async def _resume_approval(conversation_id: int, user_id: int, approval_id: int,
                 q.put(_sse('approval_required', payload.value))
         else:
             model = await _run_sync(_get_conversation_model, conversation_id)
-            q.put(_sse('done', {'message_id': None, 'model': model}))
+            q.put(_done_event(None, model, chunk))
     except Exception as exc:
         q.put(_sse('error', {'message': str(exc)}))
     finally:

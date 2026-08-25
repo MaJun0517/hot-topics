@@ -1,47 +1,86 @@
 <template>
-  <div class="workbench">
-    <ConversationSidebar
-      :conversations="conversations"
-      :current-id="currentConv?.id"
-      :loading="loadingConvs"
-      @select="selectConversation"
-      @create="createConversation"
-      @rename="renameConversation"
-      @delete="deleteConversation"
-    />
+  <div class="workbench-frame" :class="{ 'details-closed': !detailsOpen }">
+    <!-- 会话侧栏 -->
+    <div class="wb-sidebar" :class="{ open: sidebarOpen }">
+      <ConversationSidebar
+        :conversations="conversations"
+        :current-id="currentConv?.id"
+        :loading="loadingConvs"
+        @select="selectConversation"
+        @create="createConversation"
+        @rename="renameConversation"
+        @delete="deleteConversation"
+      />
+    </div>
+
+    <!-- 对话区 -->
     <div class="chat-main">
-      <div class="chat-head">
-        <div class="head-title">
-          {{ currentConv ? currentConv.title : 'AI 工作台' }}
-          <button class="usage-toggle" @click="showUsage = !showUsage">📊 用量</button>
-        </div>
-        <div v-if="showUsage" class="usage-panel">
-          <template v-if="usage">
-            <div class="usage-totals">
-              <span>{{ fmtTokens(usage.totals?.total_tokens) }} tokens 合计</span>
-              <span>{{ fmtTokens(usage.totals?.input_tokens) }} 输入</span>
-              <span>{{ fmtTokens(usage.totals?.output_tokens) }} 输出</span>
-              <span v-if="usage.totals?.cache_read_tokens">{{ fmtTokens(usage.totals.cache_read_tokens) }} 缓存</span>
+      <!-- 落地开场视图（无当前会话，参考 dsh） -->
+      <div v-if="!currentConv" class="landing">
+        <div class="landing-inner">
+          <div class="landing-title">探索未至之境 <span class="badge">预览版</span></div>
+          <div class="landing-sub">让 AI 分析热点、生成图表、导出报告、推送飞书…<span class="hl">自主完成任务</span></div>
+          <div class="landing-chips">
+            <label class="chip">模型
+              <select v-model="model" class="model-select">
+                <option value="fast">DeepSeek-V4-Flash</option>
+                <option value="reason">DeepSeek-V4-Pro</option>
+              </select>
+            </label>
+          </div>
+          <div class="composer-big">
+            <textarea
+              v-model="landingText"
+              placeholder="描述你想分析的热点问题…"
+              @keydown.enter.exact.prevent="sendFromLanding"
+            ></textarea>
+            <div class="composer-big-foot">
+              <span class="composer-hint">提示：如「今天微博最热的话题是什么？」</span>
+              <button class="send" :class="{ disabled: !landingText.trim() || streaming }" @click="sendFromLanding">
+                <span>发送</span>
+                <span class="send-circle">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                </span>
+              </button>
             </div>
-            <div v-if="usage.by_day?.length" class="usage-days">
-              <div v-for="d in usage.by_day.slice(-7)" :key="d.date" class="usage-day">
-                <span class="usage-day-label">{{ d.date.slice(5) }}</span>
-                <div class="usage-day-bar"><div class="usage-day-fill" :style="{ width: dayPct(d.total) }"></div></div>
-                <span class="usage-day-val">{{ fmtTokens(d.total) }}</span>
-              </div>
-            </div>
-          </template>
-          <div v-else class="usage-empty">暂无用量数据</div>
+          </div>
         </div>
       </div>
-      <MessageList
-        :messages="messages"
-        :conversation-id="currentConv?.id"
-        @resolve-approval="resolveApproval"
-      />
-      <div v-if="errorMsg" class="error-banner">⚠ {{ errorMsg }}</div>
-      <ChatInput :disabled="streaming" @send="sendMessage" />
+
+      <!-- 会话态 -->
+      <template v-else>
+        <div class="chat-header">
+          <button class="hamburger" aria-label="菜单" @click="sidebarOpen = !sidebarOpen">☰</button>
+          <span class="htitle" :title="currentConv.title">{{ currentConv.title }}</span>
+          <span class="chip model-chip">{{ model === 'reason' ? 'DeepSeek-V4-Pro' : 'DeepSeek-V4-Flash' }}</span>
+          <button class="details-toggle" @click="detailsOpen = !detailsOpen">
+            {{ detailsOpen ? '收起详情' : '📊 用量' }}
+          </button>
+        </div>
+        <div v-if="errorMsg" class="error-banner">⚠ {{ errorMsg }}</div>
+        <MessageList
+          :messages="messages"
+          :conversation-id="currentConv?.id"
+          @resolve-approval="resolveApproval"
+          @regenerate="regenerate"
+        />
+        <ChatInput :disabled="streaming" @send="sendMessage" />
+      </template>
     </div>
+
+    <!-- 详情栏 -->
+    <div class="wb-details" :class="{ open: detailsOpen && currentConv }">
+      <DetailsPanel
+        :visible="!!currentConv && detailsOpen"
+        :conversation="currentConv"
+        :usage="usage"
+        :events="events"
+        @close="detailsOpen = false"
+      />
+    </div>
+
+    <!-- 移动端侧栏遮罩 -->
+    <div v-if="sidebarOpen" class="wb-mask" @click="sidebarOpen = false"></div>
   </div>
 </template>
 
@@ -50,6 +89,7 @@ import { ref, onMounted } from 'vue'
 import ConversationSidebar from '../components/chat/ConversationSidebar.vue'
 import MessageList from '../components/chat/MessageList.vue'
 import ChatInput from '../components/chat/ChatInput.vue'
+import DetailsPanel from '../components/chat/DetailsPanel.vue'
 import {
   listConversations,
   createConversation as apiCreate,
@@ -69,19 +109,27 @@ const streaming = ref(false)
 const loadingConvs = ref(false)
 const errorMsg = ref('')
 const usage = ref(null)
-const showUsage = ref(false)
+const model = ref('fast')
+const detailsOpen = ref(true)
+const sidebarOpen = ref(false)
+const landingText = ref('')
+const events = ref([]) // 编排事件日志
 
-let seq = 0
-const nextId = () => `local_${++seq}`
+let nodeSeq = 0
+let eventSeq = 0
+let stepsInTurn = 0
+const nodeKey = () => `n_${++nodeSeq}`
 
-function fmtTokens(n) {
-  if (n == null) return ''
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}k tokens` : `${n} tokens`
+function fmtTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function dayPct(total) {
-  const max = Math.max(...(usage.value?.by_day || []).map(d => d.total || 0), 1)
-  return Math.max(2, Math.round(((total || 0) / max) * 100)) + '%'
+// --------- 编排事件日志（详情栏） ---------
+
+function logEvent(type, detail, highlight = false) {
+  events.value.unshift({ seq: ++eventSeq, type, detail, highlight })
 }
 
 // --------- 会话管理 ---------
@@ -90,6 +138,9 @@ async function loadConversations() {
   loadingConvs.value = true
   try {
     conversations.value = await listConversations()
+    if (conversations.value.length && !currentConv.value) {
+      await selectConversation(conversations.value[0])
+    }
   } catch (e) {
     errorMsg.value = '加载会话失败：' + (e.response?.data?.detail || e.message)
   } finally {
@@ -102,6 +153,9 @@ async function selectConversation(c) {
   messages.value = []
   streaming.value = false
   errorMsg.value = ''
+  events.value = []
+  stepsInTurn = 0
+  detailsOpen.value = true
   try {
     const msgs = await getMessages(c.id)
     messages.value = msgs.map(mapDbMessage)
@@ -111,7 +165,7 @@ async function selectConversation(c) {
         type: 'approval',
         approval: { approvalId: pending.id, toolName: pending.tool_name, arguments: pending.arguments, description: pending.description, status: 'pending' },
         busy: false,
-        id: nextId(),
+        key: nodeKey(),
       })
     }
   } catch (e) {
@@ -120,7 +174,7 @@ async function selectConversation(c) {
 }
 
 function mapDbMessage(m) {
-  if (m.role === 'user') return { type: 'user', content: m.content, id: m.id }
+  if (m.role === 'user') return { type: 'user', content: m.content, id: m.id, time: fmtTime(m.created_at) }
   if (m.role === 'assistant') return { type: 'assistant', content: m.content, id: m.id }
   if (m.role === 'tool') {
     return {
@@ -163,6 +217,7 @@ async function deleteConversation(c) {
     if (currentConv.value?.id === c.id) {
       currentConv.value = null
       messages.value = []
+      events.value = []
     }
   } catch (e) {
     errorMsg.value = '删除失败：' + (e.response?.data?.detail || e.message)
@@ -177,16 +232,31 @@ async function loadUsage() {
   } catch (_) { /* 用量加载失败不阻塞 */ }
 }
 
-// --------- 流式消息 ---------
+// --------- 流式消息（turn 分组 + 深潜/统计/尾部节点） ---------
+
+function removeDeep() {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    if (messages.value[i].type === 'deep-diving') messages.value.splice(i, 1)
+  }
+}
+function startDeep() {
+  removeDeep()
+  messages.value.push({ type: 'deep-diving', startedAt: Date.now(), key: nodeKey() })
+}
+function lastAssistantContent() {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const m = messages.value[i]
+    if (m.type === 'assistant' && m.content) return m.content
+  }
+  return ''
+}
 
 function makeHandlers() {
   return {
     onDelta(delta) {
-      const last = messages.value[messages.value.length - 1]
-      if (!last || last.type !== 'assistant') {
-        messages.value.push({ type: 'assistant', content: '', id: nextId() })
-      }
-      messages.value[messages.value.length - 1].content = delta
+      stepsInTurn += 1
+      messages.value.push({ type: 'assistant', content: delta, key: nodeKey() })
+      logEvent('assistant_delta', `第 ${stepsInTurn} 步`, false)
     },
     onTool(data) {
       if (data.tool_name) {
@@ -197,52 +267,77 @@ function makeHandlers() {
           result: data.result,
           latencyMs: data.latency_ms,
           status: data.status,
-          id: nextId(),
+          key: nodeKey(),
         })
+        logEvent('tool', `${data.tool_name} · ${((data.latency_ms || 0) / 1000).toFixed(1)}s`, data.status === 'error')
       }
-      if (data.chart) {
-        messages.value.push({ type: 'chart', chart: data.chart, id: nextId() })
-      }
-      if (data.report) {
-        messages.value.push({ type: 'report', report: data.report, id: nextId() })
-      }
+      if (data.chart) messages.value.push({ type: 'chart', chart: data.chart, key: nodeKey() })
+      if (data.report) messages.value.push({ type: 'report', report: data.report, key: nodeKey() })
     },
     onApprovalRequired(data) {
+      removeDeep()
       messages.value.push({
         type: 'approval',
         approval: { approvalId: data.approval_id, toolName: data.tool_name, arguments: data.arguments, description: data.description, status: 'pending' },
         busy: false,
-        id: nextId(),
+        key: nodeKey(),
       })
+      logEvent('approval_required', `${data.tool_name} 待确认`, true)
     },
-    onDone() {
+    onDone(data) {
+      removeDeep()
       streaming.value = false
+      const usage = data.usage || {}
+      messages.value.push({
+        type: 'stats',
+        stats: { steps: Math.max(stepsInTurn, 1), toolRounds: data.tool_rounds || 0, usage, cost: data.cost },
+        key: nodeKey(),
+      })
+      messages.value.push({ type: 'turn-tail', content: lastAssistantContent(), key: nodeKey() })
+      logEvent('done', `usage ${usage.total_tokens || 0} tok · ¥${data.cost ?? 0}`, true)
+      stepsInTurn = 0
       loadUsage()
     },
     onError(msg) {
-      errorMsg.value = msg
+      removeDeep()
       streaming.value = false
+      errorMsg.value = msg
+      stepsInTurn = 0
     },
     onClose() {
+      removeDeep()
       streaming.value = false
     },
   }
 }
 
-async function sendMessage(text, model) {
+async function sendMessage(text, mdl) {
   if (!currentConv.value) {
     errorMsg.value = '请先新建或选择一个会话'
     return
   }
-  messages.value.push({ type: 'user', content: text, id: nextId() })
+  if (mdl) model.value = mdl
+  messages.value.push({ type: 'user', content: text, key: nodeKey(), time: fmtTime(new Date().toISOString()) })
   streaming.value = true
   errorMsg.value = ''
+  stepsInTurn = 0
+  logEvent('turn/start', text.slice(0, 14) + '…', true)
+  startDeep()
   try {
-    await streamChat(currentConv.value.id, text, model, makeHandlers())
+    await streamChat(currentConv.value.id, text, model.value, makeHandlers())
   } catch (e) {
     errorMsg.value = '请求失败：' + (e.message || e)
     streaming.value = false
+    removeDeep()
   }
+}
+
+async function sendFromLanding() {
+  const text = landingText.value.trim()
+  if (!text || streaming.value) return
+  if (!currentConv.value) await createConversation()
+  landingText.value = ''
+  sendMessage(text, model.value)
 }
 
 async function resolveApproval(approval, approve) {
@@ -253,11 +348,23 @@ async function resolveApproval(approval, approve) {
   }
   streaming.value = true
   errorMsg.value = ''
+  logEvent(approve ? 'approval.approve' : 'approval.reject', approval.toolName, true)
+  startDeep()
   try {
     await streamApprovalResolve(approval.approvalId, approve, makeHandlers())
   } catch (e) {
     errorMsg.value = '审批请求失败：' + (e.message || e)
     streaming.value = false
+    removeDeep()
+  }
+}
+
+function regenerate() {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    if (messages.value[i].type === 'user') {
+      sendMessage(messages.value[i].content)
+      return
+    }
   }
 }
 
@@ -268,102 +375,263 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.workbench {
-  display: flex;
-  align-items: flex-start;
-  border: 1px solid var(--border-color);
+.workbench-frame {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 320px;
+  height: calc(100vh - 112px);
+  min-height: 440px;
+  border: 1px solid var(--border-node);
   border-radius: var(--radius-card);
+  overflow: hidden;
   background: var(--bg-card);
+  transition: grid-template-columns 0.2s ease;
+}
+.workbench-frame.details-closed {
+  grid-template-columns: 260px minmax(0, 1fr) 0px;
+}
+.wb-sidebar {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-sidebar);
 }
 .chat-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-primary);
+  overflow: hidden;
+}
+.wb-details {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* ---- 落地开场视图 ---- */
+.landing {
   flex: 1;
   display: flex;
-  flex-direction: column;
-  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  background: var(--bg-tint);
 }
-.chat-head {
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-card);
+.landing-inner {
+  width: 100%;
+  max-width: 720px;
+  padding: 32px 40px;
 }
-.head-title {
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--text-primary);
+.landing-title {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 10px;
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 12px;
 }
-.usage-toggle {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-secondary);
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color);
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-accent-strong);
+  background: var(--bubble-user-bg);
   padding: 2px 10px;
-  border-radius: 10px;
+  border-radius: 999px;
+}
+.landing-sub {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-bottom: 20px;
+  text-align: center;
+}
+.landing-sub .hl {
+  color: var(--color-accent);
+}
+.landing-chips {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 24px;
+  border: 1px solid var(--border-node);
+  background: var(--bg-card);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.model-select {
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--text-primary);
+  outline: none;
   cursor: pointer;
 }
-.usage-toggle:hover {
-  border-color: var(--color-ai);
-  color: var(--color-ai);
+.composer-big {
+  border: 1px solid var(--border-node);
+  border-radius: 16px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
-.usage-panel {
-  margin-top: 10px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  padding: 12px 14px;
+.composer-big:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.12);
 }
-.usage-totals {
-  display: flex;
-  gap: 14px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  flex-wrap: wrap;
+.composer-big textarea {
+  width: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  padding: 16px 18px 6px;
+  min-height: 96px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-primary);
 }
-.usage-days {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.usage-day {
+.composer-big-foot {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  padding: 4px 12px 12px;
 }
-.usage-day-label {
-  width: 38px;
-  color: var(--text-muted);
-  text-align: right;
-}
-.usage-day-bar {
-  flex: 1;
-  height: 8px;
-  background: var(--bg-card);
-  border-radius: 4px;
-  overflow: hidden;
-}
-.usage-day-fill {
-  height: 100%;
-  background: var(--color-ai);
-  border-radius: 4px;
-}
-.usage-day-val {
-  width: 60px;
-  color: var(--text-secondary);
-}
-.usage-empty {
+.composer-hint {
   font-size: 12px;
   color: var(--text-muted);
 }
+.send {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.send .send-circle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-accent);
+  color: #fff;
+  transition: background 0.15s;
+}
+.send:hover:not(.disabled) .send-circle {
+  background: var(--color-accent-strong);
+}
+.send.disabled {
+  color: var(--text-muted);
+}
+.send.disabled .send-circle {
+  background: var(--text-muted);
+  opacity: 0.45;
+}
+
+/* ---- 会话态 header ---- */
+.chat-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-node);
+  background: var(--bg-card);
+  flex: none;
+}
+.hamburger {
+  display: none;
+  font-size: 16px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+}
+.htitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 3px 8px;
+  border-radius: 8px;
+  min-width: 0;
+}
+.model-chip {
+  flex: none;
+}
+.details-toggle {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-node);
+  background: var(--bg-card);
+  transition: all 0.15s;
+}
+.details-toggle:hover {
+  color: var(--text-primary);
+  background: var(--bg-node-hover);
+}
 .error-banner {
+  flex: none;
   padding: 8px 16px;
-  background: #fee2e2;
-  color: #b91c1c;
   font-size: 13px;
-  border-top: 1px solid #fecaca;
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border-bottom: 1px solid var(--border-node);
+}
+
+/* ---- 移动端 ---- */
+.wb-mask {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .workbench-frame,
+  .workbench-frame.details-closed {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+  .wb-details {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .workbench-frame,
+  .workbench-frame.details-closed {
+    grid-template-columns: 1fr;
+  }
+  .wb-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 260px;
+    z-index: 30;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+  }
+  .wb-sidebar.open {
+    transform: translateX(0);
+  }
+  .wb-mask {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 25;
+  }
+  .hamburger {
+    display: inline-flex;
+  }
 }
 </style>

@@ -33,4 +33,73 @@
   --radius-card: 12px;
   --radius-tab: 20px;
   --transition: 0.2s ease;
+
+  /* —— AI 工作台语义令牌（参考 deepseek-harness） —— */
+  --bg-tint: #f4f7fc;            /* 落地开场淡蓝底（dsh rgb 244,247,253） */
+  --bg-sidebar: #f8fafc;         /* 工作台会话侧栏底 */
+  --bg-node: #ffffff;            /* 节点卡底（工具卡/推理卡/审批卡） */
+  --bg-node-hover: #f1f5f9;
+  --border-node: #e3e9f2;
+  --md-code-bg: #f6f8fb;         /* markdown 代码块底 */
+
+  --color-success: #16a34a;
+  --color-success-bg: #f0fdf4;
+  --color-error: #dc2626;
+  --color-error-bg: #fef2f2;
+  --color-warn: #d97706;
+  --color-warn-bg: #fffbeb;
+
+  --bubble-user-bg: #e6effd;     /* 用户气泡浅蓝（dsh specific-bubble） */
+  --bubble-user-text: #17233d;
+  --deepseek-accent: #4176e6;    /* DeepSeek 品牌蓝 */
+}
+
+/* 深色模式：仅重定义现有令牌，全站一改生效（对齐 dsh neutral-bluish 暗色盘） */
+[data-theme='dark'] {
+  --bg-primary: #0f1216;
+  --bg-secondary: #161b22;
+  --bg-card: #161b22;
+  --bg-card-hover: #1e242e;
+  --bg-header: rgba(15, 18, 22, 0.92);
+  --bg-footer: #0b0e12;
+
+  --text-primary: #e7ebf2;
+  --text-secondary: #a8b1bd;
+  --text-muted: #667080;
+  --border-color: rgba(255, 255, 255, 0.12);
+
+  --color-accent: #4f7cff;
+  --color-accent-strong: #3a63e0;
+  --color-cyan: #22b8d4;
+  --color-ai: #a78bfa;
+
+  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4);
+  --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.5);
+
+  --tab-active-bg: #4f7cff;
+  --tab-active-text: #ffffff;
+  --tab-inactive-bg: #161b22;
+  --tab-inactive-text: #a8b1bd;
+  --tab-inactive-border: rgba(255, 255, 255, 0.12);
+
+  --header-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+
+  /* —— 深色下的工作台语义令牌 —— */
+  --bg-tint: #0e1319;
+  --bg-sidebar: #141a22;
+  --bg-node: #1b222c;
+  --bg-node-hover: #222b37;
+  --border-node: rgba(255, 255, 255, 0.1);
+  --md-code-bg: #1b222c;
+
+  --color-success: #34d399;
+  --color-success-bg: rgba(52, 211, 153, 0.12);
+  --color-error: #f87171;
+  --color-error-bg: rgba(248, 113, 113, 0.12);
+  --color-warn: #fbbf24;
+  --color-warn-bg: rgba(251, 191, 36, 0.12);
+
+  --bubble-user-bg: #26324d;
+  --bubble-user-text: #e7ebf2;
+  --deepseek-accent: #5b8cff;
 }

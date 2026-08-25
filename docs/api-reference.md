@@ -30,6 +30,8 @@
 | /api/ai/reports/download/<filename>/ | GET | 报告下载（xlsx 白名单防穿越） |
 | /api/ai/usage/summary/?days=30 | GET | 用量汇总（totals + by_day） |
 
+> SSE 事件说明：`tool` 事件内含 `tool_name/arguments/result/latency_ms/status`，可选 `chart`/`report` 富内容字段（不是独立事件）；`done` 事件携带本轮用量供前端统计行展示：`{message_id, model, usage: {input_tokens, output_tokens, total_tokens, cache_read_tokens}, tool_rounds, cost}`。
+
 > 未登录（无 Token）请求落到 `guest` 用户作用域；`/api/articles/<id>/` 详情含 `heat_trajectory`（热度轨迹）。
 
 分页默认 page_size=10（`page_size` 参数可调，上限 100）。文章列表支持 `?platform=`、`?q=`（标题/摘要搜索）、`?ordering=`（heat_score/published_at/created_at）。

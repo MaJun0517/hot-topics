@@ -44,9 +44,10 @@ hot-topics/
 │       └── seed_sources.py # 幂等初始化默认源
 └── frontend/              # Vue 3 + Vite（dev 端口 5175）
     └── src/
-        ├── components/MainLayout.vue  # App Shell（左导航 + 顶栏）
-        ├── components/chat/           # AI 工作台聊天组件（消息/工具卡/审批卡/图表/报告）
-        ├── views/                     # HomeView / DetailView / WorkbenchView / CollectionView
+        ├── components/MainLayout.vue  # App Shell（可收起左导航 + 顶栏 + 设置弹窗）
+        ├── components/chat/           # AI 工作台聊天组件（深潜/统计/回合尾部/详情·编排日志/工具卡/审批卡/图表/报告）
+        ├── components/StatsStrip.vue  # 首页数据概览条
+        ├── views/                     # HomeView（聚合首页）/ PlatformView / DetailView / WorkbenchView / CollectionView
         └── api/                       # index.js（通用）+ ai.js（AI + SSE 流式客户端）
 ```
 
@@ -63,7 +64,7 @@ hot-topics/
 
 ## AI 工作台
 
-- **数据流**：前端 `POST /api/ai/conversations/:id/stream/`（SSE）→ `streaming.py` 起线程跑 `asyncio.run`（SelectorEventLoop，Windows 兼容）→ LangGraph 图（DeepSeek fast/reason + 工具循环 + 上下文压缩）→ 事件 `assistant_delta / tool / chart / report / approval_required / done / error`。
+- **数据流**：前端 `POST /api/ai/conversations/:id/stream/`（SSE）→ `streaming.py` 起线程跑 `asyncio.run`（SelectorEventLoop，Windows 兼容）→ LangGraph 图（DeepSeek fast/reason + 工具循环 + 上下文压缩）→ 事件 `assistant_delta / tool（含 chart/report 字段）/ approval_required / done / error`；`done` 携带本轮 `usage / tool_rounds / cost` 供前端统计行展示。
 - **类 Claude 审批**：写工具（`trigger_refresh`/`push_feishu`/`export_report`）走 `interrupt()`，发 `approval_required` 事件 → 前端批准/拒绝 → `POST /api/ai/approvals/:id/resolve/` 续跑；审批幂等按 `_tool_call_id` 去重。
 - **匿名可用**：AI 端点无 `IsAuthenticated`，`_effective_user_id()` 对未登录落到 `guest` 用户作用域。
 - **会话持久化**：LangGraph checkpoint-postgres（`checkpoints`/`checkpoint_blobs`/`checkpoint_writes` 自建），thread_id = conversation_id；每请求独立事件循环 + 每循环连接（`close_loop_graph` 请求结束即关）。

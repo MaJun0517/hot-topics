@@ -94,21 +94,26 @@ cd frontend && npm run build
 - 底部哨兵显示"加载中..."或"下拉加载更多"
 - 切换平台自动重置分页
 
-### 平台标签（PlatformTabs）
-- `position: sticky; top: 56px; z-index: 99` 固定在 header 下方，滚动时始终可见
+### 聚合首页 / 平台页
+- `/`（热点总览）：数据概览条（今日热点/接入平台/最近采集/数据源健康）+ 今日跨平台最热 Top10 + 各平台热榜卡片 + AI 趋势解读
+- `/platform/:slug`：单平台热榜（ranked 前 3 展开）/ 信息流（feed 无限滚动）；顶栏标题显示当前平台名
 
-### 刷新按钮
-- 位于首页标题栏（平台图标和标题右侧），不在 header 中
-- 点击触发 `/api/refresh/` → 抓取 + AI 分析 + 飞书推送 → 自动刷新页面
+### 平台标签（PlatformTabs）
+- 位于**顶栏**（仅首页/平台页显示），紧凑版，前置「热点总览」标签
+- 点击平台标签 → 跳 `/platform/:slug`；点击热点总览 → 回 `/`
+
+### 深色模式
+- `html[data-theme=dark]` 令牌覆盖，全站生效；切换入口在侧栏左下角「设置 → 系统设置」；localStorage 持久化（`hot-topics-theme`）
 
 ### 导航（App Shell）
-- 左导航：热点浏览（/）· AI 工作台（/ai）· 采集状态（/collection）
-- 顶栏：页面标题 + 刷新 + 登录/注册（或用户菜单）；移动端侧栏折叠（汉堡按钮）
+- 左导航（可收起为 64px rail）：热点浏览（/）· AI 工作台（/ai）· 一键采集（触发 `/api/refresh/`）· 采集状态（/collection）· 设置（左下角弹窗）
+- 顶栏：页面标题 + 平台标签（首页/平台页）；移动端侧栏折叠（汉堡按钮）
+- 设置弹窗：系统设置（深色模式）+ 账号管理（登录/注册/退出）
 - 全站匿名可用；登录可选（AI 工作台会话归属个人账号）
 
 ## AI 工作台开发
 
-- **前端**：`frontend/src/views/WorkbenchView.vue` + `components/chat/*`（会话侧栏/消息流/工具卡/审批卡/图表卡/报告卡/输入框）；SSE 客户端在 `frontend/src/api/ai.js`（fetch + ReadableStream，POST 带 Token 头，未登录不带头）。
+- **前端**：`frontend/src/views/WorkbenchView.vue`（三栏：会话侧栏/对话区/详情栏）+ `components/chat/*`（DeepDivingStatus 深潜状态 / StatsLine 统计行 / TurnTail 回合尾部 / DetailsPanel 详情·编排日志 / 工具卡 / 审批卡 / 图表卡 / 报告卡 / 输入框）；SSE 客户端在 `frontend/src/api/ai.js`（fetch + ReadableStream，POST 带 Token 头，未登录不带头）。
 - **冒烟**（需 `.env` 配 `DEEPSEEK_API_KEY`）：
   ```bash
   curl -N -H "Authorization: Token <token>" -H "Content-Type: application/json" \

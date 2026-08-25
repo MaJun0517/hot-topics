@@ -1,3 +1,4 @@
+from django.contrib.auth.models import User
 from django.db import models
 
 
@@ -121,3 +122,89 @@ class HeatSnapshot(models.Model):
 
     def __str__(self):
         return f'{self.article_id}@{self.captured_at}'
+
+
+class AiConversation(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='ai_conversations', verbose_name='用户')
+    title = models.CharField(max_length=100, default='新对话', verbose_name='标题')
+    model = models.CharField(max_length=20, default='fast', verbose_name='模型档位')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+        verbose_name = 'AI会话'
+        verbose_name_plural = 'AI会话'
+
+    def __str__(self):
+        return self.title
+
+
+class AiMessage(models.Model):
+    conversation = models.ForeignKey(AiConversation, on_delete=models.CASCADE, related_name='messages')
+    role = models.CharField(max_length=20)  # user/assistant/tool/system
+    content = models.TextField(blank=True, default='')
+    model = models.CharField(max_length=30, blank=True, default='')
+    tool_calls = models.JSONField(default=list, blank=True)
+    tool_results = models.JSONField(default=dict, blank=True)
+    extra = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'AI消息'
+        verbose_name_plural = 'AI消息'
+
+
+class AiToolRun(models.Model):
+    conversation = models.ForeignKey(AiConversation, on_delete=models.CASCADE, related_name='tool_runs')
+    message = models.ForeignKey(AiMessage, on_delete=models.SET_NULL, null=True, blank=True, related_name='tool_runs')
+    tool_name = models.CharField(max_length=100)
+    arguments = models.JSONField(default=dict, blank=True)
+    result = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=20, default='running')  # running/success/error
+    latency_ms = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'AI工具运行'
+        verbose_name_plural = 'AI工具运行'
+
+
+class AiUsage(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='ai_usage')
+    conversation = models.ForeignKey(AiConversation, on_delete=models.CASCADE, null=True, blank=True, related_name='usage')
+    message = models.ForeignKey(AiMessage, on_delete=models.SET_NULL, null=True, blank=True, related_name='usage')
+    model = models.CharField(max_length=30)
+    input_tokens = models.IntegerField(default=0)
+    output_tokens = models.IntegerField(default=0)
+    total_tokens = models.IntegerField(default=0)
+    cache_read_tokens = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'AI用量'
+        verbose_name_plural = 'AI用量'
+
+
+class AiApproval(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', '待确认'
+        APPROVED = 'approved', '已批准'
+        REJECTED = 'rejected', '已拒绝'
+
+    conversation = models.ForeignKey(AiConversation, on_delete=models.CASCADE, related_name='approvals')
+    tool_name = models.CharField(max_length=100)
+    arguments = models.JSONField(default=dict, blank=True)
+    description = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    resolution_note = models.TextField(blank=True, default='')
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-id']
+        verbose_name = 'AI审批'
+        verbose_name_plural = 'AI审批'

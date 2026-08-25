@@ -1,8 +1,12 @@
 """后端路由与回退测试"""
-from django.test import TestCase
+from unittest.mock import patch
+
+from django.test import TestCase, override_settings
 from myapp.models import Platform, Source
 from myapp.services.collectors import run_source
-from myapp.services.collectors.base import BaseBackend, CollectedItem
+from myapp.services.collectors.base import (
+    BaseBackend, CollectedItem, get_rate_limiter, reset_rate_limiters,
+)
 
 
 class _AlwaysItemsBackend(BaseBackend):
@@ -23,8 +27,10 @@ class _AlwaysErrorBackend(BaseBackend):
         raise RuntimeError('backend down')
 
 
+@override_settings(COLLECT_MIN_INTERVAL_SECONDS=0)  # 禁用限速 sleep，防测试变慢
 class RouterTest(TestCase):
     def setUp(self):
+        reset_rate_limiters()
         self.p = Platform.objects.create(name='微博', slug='weibo', color='#111', icon='1')
         # 注册表是模块级 dict，测试里直接注入探针后端
         from myapp.services import collectors
@@ -63,3 +69,29 @@ class RouterTest(TestCase):
     def test_unregistered_backend_skipped(self):
         items, err = run_source(self._source(['no_such_backend', '_always_items']))
         self.assertEqual(len(items), 1)
+
+    def test_run_source_calls_rate_limiter(self):
+        # run_source 在 fetch 前调用 get_rate_limiter().wait()
+        with patch('myapp.services.collectors.get_rate_limiter') as m:
+            m.return_value.wait = lambda: None
+            run_source(self._source(['_always_items']))
+        self.assertTrue(m.called)
+
+
+class RateLimiterRegistryTest(TestCase):
+    def setUp(self):
+        reset_rate_limiters()
+
+    def tearDown(self):
+        reset_rate_limiters()
+
+    def test_shared_per_backend_name(self):
+        a = get_rate_limiter('crawl4ai')
+        b = get_rate_limiter('crawl4ai')
+        self.assertIs(a, b)
+
+    def test_reset_clears_registry(self):
+        a = get_rate_limiter('crawl4ai')
+        reset_rate_limiters()
+        b = get_rate_limiter('crawl4ai')
+        self.assertIsNot(a, b)

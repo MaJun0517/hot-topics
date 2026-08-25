@@ -12,10 +12,11 @@ PLATFORMS = [
     {'name': '百度', 'slug': 'baidu', 'color': '#2932e1', 'icon': '🔎', 'display_type': 'ranked', 'sort_order': 2},
     {'name': '头条', 'slug': 'toutiao', 'color': '#e5433b', 'icon': '📰', 'display_type': 'ranked', 'sort_order': 3},
     {'name': '知乎', 'slug': 'zhihu', 'color': '#0084ff', 'icon': '🧠', 'display_type': 'ranked', 'sort_order': 4},
-    {'name': 'B站', 'slug': 'bilibili', 'color': '#fb7299', 'icon': '📺', 'display_type': 'feed', 'sort_order': 5},
-    {'name': '油管', 'slug': 'youtube', 'color': '#ff7b72', 'icon': '▶️', 'display_type': 'feed', 'sort_order': 6},
-    {'name': 'RSS', 'slug': 'rss', 'color': '#ff6600', 'icon': '📡', 'display_type': 'feed', 'sort_order': 7},
-    {'name': '兜底', 'slug': 'fallback', 'color': '#64748b', 'icon': '🧩', 'display_type': 'feed', 'sort_order': 8},
+    {'name': '抖音', 'slug': 'douyin', 'color': '#e94560', 'icon': '🎵', 'display_type': 'ranked', 'sort_order': 5},
+    {'name': 'B站', 'slug': 'bilibili', 'color': '#fb7299', 'icon': '📺', 'display_type': 'feed', 'sort_order': 6},
+    {'name': '油管', 'slug': 'youtube', 'color': '#ff7b72', 'icon': '▶️', 'display_type': 'feed', 'sort_order': 7},
+    {'name': 'RSS', 'slug': 'rss', 'color': '#ff6600', 'icon': '📡', 'display_type': 'feed', 'sort_order': 8},
+    {'name': '兜底', 'slug': 'fallback', 'color': '#64748b', 'icon': '🧩', 'display_type': 'feed', 'sort_order': 9},
 ]
 
 

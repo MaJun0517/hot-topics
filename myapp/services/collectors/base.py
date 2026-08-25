@@ -11,6 +11,8 @@ import random
 from dataclasses import dataclass
 from datetime import datetime
 
+from django.conf import settings
+
 
 @dataclass
 class CollectedItem:
@@ -73,6 +75,29 @@ class RateLimiter:
         if elapsed < delay:
             time.sleep(delay - elapsed)
         self._last = time.monotonic()
+
+
+# ---- 每后端限速注册表（接线 COLLECT_MIN_INTERVAL_SECONDS）----
+
+_RATE_LIMITERS: dict[str, RateLimiter] = {}
+
+
+def get_rate_limiter(name: str) -> RateLimiter:
+    """按后端名惰性获取（并复用）限速器；min_interval 来自设置。
+
+    同一后端的多次调用共享一个限速器，跨源也生效（限速是后端维度的）。
+    min_interval <= 0 时 `wait()` 不 sleep（测试环境置 0 跳过）。
+    """
+    limiter = _RATE_LIMITERS.get(name)
+    if limiter is None:
+        limiter = RateLimiter(settings.COLLECT_MIN_INTERVAL_SECONDS)
+        _RATE_LIMITERS[name] = limiter
+    return limiter
+
+
+def reset_rate_limiters() -> None:
+    """清空限速器注册表（测试用，避免跨测试残留 sleep）。"""
+    _RATE_LIMITERS.clear()
 
 
 def retry_with_backoff(fn, attempts: int = 3, base_delay: float = 1.0):

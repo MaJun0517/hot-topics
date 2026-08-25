@@ -21,6 +21,8 @@ env = environ.Env(
     FEISHU_USER_ID=(str, ''),
     # AnySearch CLI 路径（兜底抓取工具，默认 ~/.claude/skills/anysearch/...）
     ANYSEARCH_CLI=(str, str(Path.home() / '.claude' / 'skills' / 'anysearch' / 'scripts' / 'anysearch_cli.py')),
+    # AnySearch API Key（显式传给 subprocess，供 CLI 认证；缺省走 CLI 自身 .env）
+    ANYSEARCH_API_KEY=(str, ''),
     # Crawl4AI 自托管渲染服务（空 = 退化为直连 HTML）
     CRAWL4AI_URL=(str, ''),
     CRAWL4AI_TOKEN=(str, ''),
@@ -220,6 +222,7 @@ FEISHU_USER_ID = env('FEISHU_USER_ID')
 
 # ---- AnySearch CLI（数据采集兜底）----
 ANYSEARCH_CLI = env('ANYSEARCH_CLI')
+ANYSEARCH_API_KEY = env('ANYSEARCH_API_KEY')
 
 # ---- Crawl4AI 自托管渲染服务（空 = 退化为直连 HTML）----
 CRAWL4AI_URL = env('CRAWL4AI_URL')

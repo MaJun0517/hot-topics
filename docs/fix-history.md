@@ -1,5 +1,19 @@
 # 已知问题 & 修复记录
 
+## 2026-08-25 采集链路优化：4 后端全部投入使用
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| agent_reach 是死代码（`agent-reach read` CLI 不存在） | 1.5.0 CLI 无 `read` 命令；系统也无二进制 | **重写为直连底层工具**：RSS feedparser（`params.urls` 多 feed 逐个隔离）+ 油管 yt-dlp（`extract_flat` + `socket_timeout` 防挂死）；去掉 `AGENT_REACH_CLI` 依赖 |
+| anysearch 只作独立关键词源且质量差已停用 | `fetch` 只读 `params.query`，非热榜源拿不到 query | 增强为**各平台末级兜底**：query 按平台派生（`_PLATFORM_FALLBACK`）、`host_hints` 优先保留目标平台域名、剔除聚合站/导航页垃圾；settings 补 `ANYSEARCH_API_KEY` 声明并显式传 subprocess env |
+| 抖音无法采集（无公开 API，聚合站禁用） | `www.douyin.com/hot` 是 SPA，crawl4ai `domcontentloaded` 渲染不到 XHR 数据 | **firecrawl + `wait_for:8000` 渲染实测可取 50 条真实热榜**；新增 `parse_douyin_hotlist`（排名行→标题→`X.XK热度` 结构，热度 K→×1000，置顶 banner 跳过）；链 `['firecrawl','anysearch']` |
+| 知乎/头条复活无果 | zhihu.com/hot 被反爬挡死（firecrawl 登录墙、crawl4ai 容器 500）；toutiao /trending 404 无公开 URL | 知乎/头条改**仅 anysearch 搜索兜底**（`['anysearch']`），实测返回导航页，质量有限——不作为真实热榜数据源，已记录 |
+| `save_items` 同平台多源互删 | 下榜删除按 `(platform)` 维度 `exclude(source_url__in=seen_urls).delete()` | **一平台一源约束**：RSS 合并为单源 `rss-feeds`（36kr/少数派/阮一峰/知乎），不拆多源 |
+| `douyin` 平台不在 `seed_platforms.py` | 抖音是旧库遗留平台，新库 seed 会跳过 douyin-hot | 补入 `seed_platforms`（ranked，sort_order 5） |
+| `COLLECT_MAX_WORKERS` / `COLLECT_MIN_INTERVAL_SECONDS` 从未被读；`RateLimiter` 是死代码 | 硬编码 `min(len(sources),8)`；`run_source` 无限速 | 接线：`fetch_all` 读 `COLLECT_MAX_WORKERS`；`run_source` 每后端经 `get_rate_limiter().wait()`（`base.py` 注册表 + `reset_rate_limiters()`） |
+| `Source` 无 admin 后台 | 手工加源只能改库 | 注册 `SourceAdmin`（list_editable is_active / filter / search） |
+| `yt-dlp`、`requests` 不在 requirements.txt | 依赖 venv 传递安装，新环境必挂 | 补入 `requirements.txt`（yt-dlp==2026.08.19、requests==2.34.2） |
+
 ## 2026-08-25 前端重构：AI 工作台 + App Shell
 
 | 问题/改动 | 根因/说明 | 修复/状态 |

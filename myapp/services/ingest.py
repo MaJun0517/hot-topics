@@ -12,6 +12,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 from myapp.models import HeatSnapshot, HotArticle, Platform, Source
@@ -102,7 +103,8 @@ def fetch_all(source_slug: str | None = None) -> dict:
         return result
 
     now = timezone.now()
-    with ThreadPoolExecutor(max_workers=min(len(sources), 8)) as executor:
+    max_workers = max(1, min(len(sources), settings.COLLECT_MAX_WORKERS))
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
         future_map = {executor.submit(_collect_source, s): s for s in sources}
         for future in as_completed(future_map):
             source = future_map[future]

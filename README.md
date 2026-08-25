@@ -1,6 +1,6 @@
 # 🔥 每日热点聚合平台
 
-> 面向网络内容创作者的热点雷达：多平台热点聚合（微博/百度/B站可用）+ AI 分析 + 对话式 AI 工作台 + 飞书推送。P1 采集层、P2 AI 工作台后端、P3 前端整体重构（App Shell）均已交付。
+> 面向网络内容创作者的热点雷达：多平台热点聚合（微博/百度/B站/抖音/RSS）+ AI 分析 + 对话式 AI 工作台 + 飞书推送。P1 采集层、P2 AI 工作台后端、P3 前端整体重构（App Shell）均已交付。
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python)
 ![Django](https://img.shields.io/badge/Django-6.0-092E20?logo=django)
@@ -14,7 +14,7 @@
 
 | 特性 | 说明 |
 |------|------|
-| 🎯 **多后端采集** | `public_api`（公开 JSON API）+ Crawl4AI/Firecrawl 渲染 + Agent-Reach/AnySearch，后端池化（`Source` 配置驱动），当前可用微博/百度/B站 |
+| 🎯 **多后端采集** | `public_api`（公开 JSON API）+ Crawl4AI/Firecrawl 渲染 + Agent-Reach（RSS/yt-dlp）+ AnySearch（末级兜底），后端池化（`Source` 配置驱动），当前可用微博/百度/B站/抖音/RSS |
 | ⚡ **并发抓取** | `ThreadPoolExecutor` 源级并行抓取，upsert + 下榜删除 + 热度快照（HeatSnapshot） |
 | 🏠 **聚合首页** | 热点总览：数据概览条 + 今日跨平台最热 + 各平台热榜 + AI 趋势解读；平台内容独立为 `/platform/:slug` |
 | 🤖 **AI 工作台** | LangGraph 智能体（DeepSeek fast/reason）+ 11 个工具（热点查询/图表/报告导出/飞书推送/网页调研等）+ **类 Claude 写操作审批** + SSE 流式聊天 + 节点式消息（深潜状态/统计行/回合尾部/编排日志） |
@@ -99,7 +99,7 @@ Django 6 / DRF / PostgreSQL 18
 ## 🧪 测试
 
 ```bash
-python manage.py test myapp.tests      # 122 个测试
+python manage.py test myapp.tests      # 139 个测试（1 个环境性失败 test_ai_chart，见 fix-history）
 ```
 
 ---

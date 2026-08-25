@@ -118,11 +118,61 @@ def parse_zhihu_hotlist(md: str) -> list[CollectedItem]:
     )
 
 
+# ---- 抖音热榜（firecrawl 渲染 markdown，实测结构）----
+# 每条块顺序：排名行（`- N` 或前 3 名 `- ![](...hot_topN.svg)`）→
+# `[**标题**](https://www.douyin.com/hot/{id}/{slug})`（可带尾部图标）→ `11281.4K热度`。
+# 顶部有一条无热度置顶 banner（up.svg），自然跳过。
+_DY_LINK_RE = re.compile(
+    r'^\[\*\*(?P<title>.+?)\*\*\]\((?P<url>https://www\.douyin\.com/hot/[^)]+)\)'
+)
+_DY_HEAT_RE = re.compile(r'([\d,]+\.?\d*)\s*([K万]?)\s*热度')
+
+
+def _douyin_heat(text: str) -> int:
+    """解析抖音热度（'11281.4K热度' = 11281400 / '3.5万热度' = 35000）。"""
+    m = _DY_HEAT_RE.search(text)
+    if not m:
+        return 0
+    val = float(m.group(1).replace(',', ''))
+    unit = m.group(2)
+    if unit == 'K':
+        return int(val * 1000)
+    if unit == '万':
+        return int(val * 10000)
+    return int(val)
+
+
+def parse_douyin_hotlist(md: str) -> list[CollectedItem]:
+    """解析抖音热榜渲染 markdown（firecrawl waitFor=8000 实测结构）。
+
+    每条块顺序：排名行 → `[**标题**](douyin.com/hot/...URL)` → `热度` 行，
+    块之间有空行。标题行置 pending，直到遇到真实热度行才消费（消费后清空）；
+    空行/排名行不清 pending，避免被中间空行打断。置顶 banner（无热度）被下一
+    条标题覆盖，自然跳过。
+    """
+    items: list[CollectedItem] = []
+    pending: tuple[str, str] | None = None
+    for raw in md.splitlines():
+        line = raw.strip()
+        m = _DY_LINK_RE.match(line)
+        if m:
+            pending = (m.group('title').strip(), m.group('url'))
+            continue
+        if pending:
+            heat = _douyin_heat(line)
+            if heat > 0:
+                title, url = pending
+                items.append(CollectedItem(title=title[:200], url=url, heat_score=heat))
+                pending = None
+    return items
+
+
 _PARSERS = {
     'weibo-hot': parse_weibo_hotlist,
     'baidu-hot': parse_baidu_hotlist,
     'toutiao-hot': parse_toutiao_hotlist,
     'zhihu-hot': parse_zhihu_hotlist,
+    'douyin-hot': parse_douyin_hotlist,
 }
 
 

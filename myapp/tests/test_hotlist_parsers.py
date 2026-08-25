@@ -2,7 +2,34 @@
 from django.test import TestCase
 from myapp.services.collectors.hotlist_parsers import (
     get_hotlist_parser, parse_weibo_hotlist, parse_baidu_hotlist,
+    parse_douyin_hotlist,
 )
+
+# 抖音热榜渲染 markdown（firecrawl waitFor=8000 实测结构：排名行→标题行→热度行，块间空行）
+DOUYIN_MD = """# 抖音热榜
+
+- ![](.../up.svg)
+
+[**置顶banner**](https://www.douyin.com/hot/1/xxx)
+
+- ![](.../hot_top1.svg)
+
+[**台风测试**](https://www.douyin.com/hot/2/xxx)
+
+11281.4K热度
+
+- 4
+
+[**白泽杯**](https://www.douyin.com/hot/3/xxx)![](.../hot_new.png)
+
+11049.7K热度
+
+- 5
+
+[**第三条**](https://www.douyin.com/hot/4/xxx)
+
+10426.7K热度
+"""
 
 WEIBO_MD = """# 微博热搜
 1. 测试话题一  1234567
@@ -46,3 +73,16 @@ class IterRankedRowsTest(TestCase):
     def test_parser_registry(self):
         self.assertIsNotNone(get_hotlist_parser('weibo-hot'))
         self.assertIsNone(get_hotlist_parser('no-such'))
+
+    def test_douyin(self):
+        items = parse_douyin_hotlist(DOUYIN_MD)
+        self.assertEqual(len(items), 3)                 # 置顶 banner（无热度）被跳过
+        self.assertEqual(items[0].title, '台风测试')
+        self.assertEqual(items[0].heat_score, 11281400)  # 11281.4K → *1000
+        self.assertIn('www.douyin.com/hot/', items[0].url)
+        self.assertEqual(items[1].title, '白泽杯')
+        self.assertEqual(items[1].heat_score, 11049700)
+        self.assertEqual(items[2].heat_score, 10426700)
+
+    def test_douyin_registered(self):
+        self.assertIsNotNone(get_hotlist_parser('douyin-hot'))

@@ -15,8 +15,15 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 - **端口**：前端 **5175**（不是 5173，与其它项目冲突）、后端 8000
 - **数据库**：PostgreSQL 18，独立库/账号 `hot_topics`，`DATABASE_URL` 在 `.env`（未入库）
 - **配置**：一律走 `.env`（SECRET_KEY / DATABASE_URL / AI_LLM_* / DEEPSEEK_* / FEISHU_USER_ID / CORS_ORIGINS），源码无硬编码凭据
-- **采集**：`myapp/services/collectors/` 后端池（public_api / crawl4ai / firecrawl / agent_reach / anysearch）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入
-- **当前可用源**（seed_sources 默认）：微博/B站走 `public_api`（公开 JSON API），百度走 `crawl4ai`（容器渲染 + 真实解析器）；知乎/头条/油管/关键词兜底**暂缓停用**（反爬 / 无公开源 / 网络受限，见 fix-history）
+- **采集**：`myapp/services/collectors/` 后端池（public_api / crawl4ai / firecrawl / agent_reach / anysearch）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入。限速（`COLLECT_MIN_INTERVAL_SECONDS` 每后端限速）与并发（`COLLECT_MAX_WORKERS`）均已接线
+- **当前可用源**（seed_sources 默认，一平台一源约束）：
+  - 微博/B站 → `public_api`（公开 JSON API），末级 `anysearch` 兜底
+  - 百度 → `crawl4ai`（容器渲染）→ `firecrawl`（云兜底）→ `anysearch`
+  - 抖音 → `firecrawl`（SPA 需 `wait_for:8000` 渲染）→ `anysearch`
+  - RSS（36kr/少数派/阮一峰/知乎，合并单源 rss-feeds）→ `agent_reach`（feedparser）
+  - 油管 → `agent_reach`（yt-dlp，best-effort，网络受限）
+  - 知乎/头条 → 渲染全被反爬挡死，仅 `anysearch` 搜索兜底（质量有限）
+  - 关键词兜底 `keyword-fallback` 停用
 - **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all`/`analyze_all`），**无 subprocess 重入 Django**
 - **入库**：`save_items` 按 `(platform, source_url)` **upsert + 下榜删除** + `HeatSnapshot` 热度快照，保留文章 id 与 AI 分析字段
 - **AI 工作台**：`myapp/services/ai_agent/`（LangGraph 图 / 工具注册表 / SSE 流式 / 审批 / 用量）；DeepSeek fast/reason 两档；**类 Claude 写操作审批**（`interrupt()` → SSE `approval_required` → resolve 端点续跑）
@@ -32,7 +39,7 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 .venv\Scripts\python.exe manage.py analyze_hot [--all] [--platform slug]  # AI 分析（--all 含 LLM）
 .venv\Scripts\python.exe manage.py seed_platforms                      # 初始化平台（幂等）
 .venv\Scripts\python.exe manage.py seed_sources                        # 初始化默认源（幂等）
-.venv\Scripts\python.exe manage.py test myapp.tests                    # 122 个测试
+.venv\Scripts\python.exe manage.py test myapp.tests                    # 139 个测试（1 个环境性失败 test_ai_chart，见 fix-history）
 .venv\Scripts\python.exe -X utf8 manage.py shell                       # -X utf8 防 GBK 报错
 ```
 
@@ -63,8 +70,8 @@ curl -N -H "Authorization: Token <token>" -H "Content-Type: application/json" \
 ## 注意事项
 
 - 环境：Django 6.0.6 + Python 3.13.7 + PostgreSQL 18
-- 油管/知乎/头条/关键词兜底源暂缓停用（youtube.com 网络受限、知乎 API/渲染被挡、头条无公开 URL、AnySearch 兜底数据垃圾）
-- Crawl4AI 复用招投标系统的 Docker 容器（宿主 11237，带 token）；`.env` 需配 `CRAWL4AI_URL=http://localhost:11237` + `CRAWL4AI_TOKEN`、`FIRECRAWL_API_KEY`、`ANYSEARCH_API_KEY`（见 .env.example）
+- 油管 best-effort（youtube.com 网络受限，yt-dlp 会超时返回空，不阻塞其它源）；知乎/头条仅 anysearch 搜索兜底（渲染被反爬挡：知乎 firecrawl 登录墙 + crawl4ai 500、头条无公开 URL），质量有限
+- Crawl4AI 复用招投标系统的 Docker 容器（宿主 11237，带 token）；`.env` 需配 `CRAWL4AI_URL=http://localhost:11237` + `CRAWL4AI_TOKEN`、`FIRECRAWL_API_KEY`、`ANYSEARCH_API_KEY`（见 .env.example）；anysearch CLI 默认 `~/.claude/skills/anysearch/scripts/anysearch_cli.py`
 - 飞书 Markdown 转 post 格式，不支持表格
 - AI 工作台会话持久化用 LangGraph checkpoint-postgres（`checkpoints` 等表自建，不入 migration）
 - Windows 编码：用 `.venv\Scripts\python.exe -X utf8`；batch 文件必须 CRLF

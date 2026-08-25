@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from myapp.services.collectors.base import BaseBackend, CollectedItem
+from myapp.services.collectors.base import BaseBackend, CollectedItem, get_rate_limiter
 from myapp.services.collectors.anysearch import AnySearchBackend
 from myapp.services.collectors.agent_reach import AgentReachBackend
 from myapp.services.collectors.crawl4ai import Crawl4AIBackend
@@ -35,6 +35,7 @@ def run_source(source: Source) -> tuple[list[CollectedItem], str | None]:
         if backend_cls is None:
             continue
         backend = backend_cls()
+        get_rate_limiter(backend_name).wait()
         try:
             items = backend.fetch(source)
         except Exception as e:  # noqa: BLE001 — 后端错误隔离

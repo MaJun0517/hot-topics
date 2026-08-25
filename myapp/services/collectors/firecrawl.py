@@ -15,12 +15,17 @@ class FirecrawlBackend(BaseBackend):
         url = (source.params or {}).get('url', '')
         if not url or not settings.FIRECRAWL_API_KEY:
             return []
+        # SPA 页（如抖音热榜）数据为客户端 XHR 加载，需要 waitFor 等待渲染
+        wait_for = (source.params or {}).get('wait_for', 0) or (source.params or {}).get('waitFor', 0)
+        body = {'url': url, 'formats': ['markdown']}
+        if wait_for:
+            body['waitFor'] = int(wait_for)
         try:
             r = httpx.post(
                 f'{settings.FIRECRAWL_API_URL.rstrip("/")}/v1/scrape',
                 headers={'Authorization': f'Bearer {settings.FIRECRAWL_API_KEY}'},
-                json={'url': url, 'formats': ['markdown']},
-                timeout=timeout,
+                json=body,
+                timeout=max(timeout, 60),
             )
             if r.status_code != 200:
                 return []

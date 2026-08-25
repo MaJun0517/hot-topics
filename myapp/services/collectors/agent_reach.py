@@ -1,74 +1,116 @@
-"""Agent-Reach 后端 — 多平台读取/搜索（B站/油管/RSS等）。
+"""Agent-Reach 后端 — 直连底层工具的多平台读取（RSS / 油管）。
 
-调用 `agent-reach` CLI（settings.AGENT_REACH_CLI）。归一化：互动量取最大
-（播放/点赞/评论/转发）映射 heat_score。
+原实现假设 `agent-reach read <platform>` CLI（1.5.0 无此命令）已废弃。
+现直接调用底层工具：
+  - RSS：feedparser 解析 `params.urls`（多 feed，逐个隔离）
+  - 油管：yt_dlp 拉取趋势/频道列表（extract_flat 只取元数据，不需 ffmpeg）
+
+归一化统一为 `base.CollectedItem`。
 """
 from __future__ import annotations
 
-import re
-import subprocess
-from pathlib import Path
+import httpx
+import feedparser
+import yt_dlp
+from datetime import datetime, timezone
 
-from django.conf import settings
+from myapp.services.collectors.base import BaseBackend, CollectedItem
 
-from myapp.services.collectors.base import BaseBackend, CollectedItem, parse_liked_count
+_DEFAULT_UA = (
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+    'Chrome/125.0 Safari/537.36'
+)
+_MAX_PER_FEED = 20
 
 
-def parse_agent_reach_output(text: str) -> list[CollectedItem]:
-    """解析 agent-reach 的 Markdown 输出 → CollectedItem 列表。"""
+def _rss_dt(published_parsed) -> datetime | None:
+    """feedparser struct_time（UTC）→ aware datetime；缺失返回 None。"""
+    if not published_parsed:
+        return None
+    try:
+        return datetime(*published_parsed[:6], tzinfo=timezone.utc)
+    except (ValueError, TypeError):
+        return None
+
+
+def _feed_urls(source) -> list[str]:
+    params = source.params or {}
+    urls = params.get('urls') or []
+    if isinstance(urls, str):
+        urls = [urls]
+    if params.get('url'):
+        urls = list(urls) + [params['url']]
+    return [u for u in urls if u]
+
+
+def fetch_feed(source, timeout: int = 30) -> list[CollectedItem]:
+    """抓取 RSS/Atom 订阅（params.urls 多 feed），单 feed 失败不中断其它。"""
     items: list[CollectedItem] = []
-    blocks = re.split(r'\n\d+\.\s+', text)
-    for block in blocks:
-        lines = block.strip().split('\n')
-        title = lines[0].strip() if lines else ''
-        if not title or title.startswith(('#', '##')):
+    for url in _feed_urls(source):
+        try:
+            r = httpx.get(url, timeout=timeout, follow_redirects=True,
+                          headers={'User-Agent': _DEFAULT_UA})
+            r.raise_for_status()
+            parsed = feedparser.parse(r.content)
+        except Exception:  # noqa: BLE001 — 单 feed 失败隔离
             continue
-        # 标题行可能以 2+ 空格/tab 分隔出作者，仅保留标题部分
-        title = re.split(r'\s{2,}|\t', title, maxsplit=1)[0].strip()
-        url = ''
-        content_parts: list[str] = []
-        heat = 0
-        for line in lines[1:]:
-            s = line.strip().lstrip('- ').strip()
-            m = re.match(r'URL:\s*(.+)', s, re.IGNORECASE)
-            if m:
-                url = m.group(1).strip()
+        for entry in parsed.entries[:_MAX_PER_FEED]:
+            title = (entry.get('title') or '').strip()
+            link = (entry.get('link') or '').strip()
+            if not title or not link:
                 continue
-            for key in ('播放', '点赞', '评论', '转发', 'views', 'likes', 'comments'):
-                if key in s:
-                    val = re.sub(rf'.*{key}[:\s]*', '', s).strip()
-                    h = parse_liked_count(val.split()[0] if val else '0')
-                    heat = max(heat, h)
-                    break
-            content_parts.append(s)
-        if title and url:
             items.append(CollectedItem(
                 title=title[:200],
-                url=url,
-                heat_score=heat,
-                content='；'.join(content_parts),
+                url=link,
+                heat_score=0,
+                content=(entry.get('summary') or '')[:500],
+                published_at=_rss_dt(entry.get('published_parsed')),
             ))
+    return items
+
+
+def fetch_youtube(source, timeout: int = 30) -> list[CollectedItem]:
+    """抓取油管趋势/视频列表（yt_dlp extract_flat，只取元数据）。"""
+    url = (source.params or {}).get('url') or 'https://www.youtube.com/feed/trending'
+    ydl_opts = {
+        'quiet': True,
+        'no_warnings': True,
+        'skip_download': True,
+        'extract_flat': True,
+        'socket_timeout': min(timeout, 8),  # 油管被墙时快速失败，别拖慢整轮刷新
+        'retries': 1,
+        'noplaylist': True,
+        'ignoreerrors': True,
+    }
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception:  # noqa: BLE001 — best-effort：油管不可达/被墙时优雅返回空
+        return []
+    entries = info.get('entries') or []
+    items: list[CollectedItem] = []
+    for e in entries[:_MAX_PER_FEED]:
+        if not e:
+            continue
+        title = (e.get('title') or '').strip()
+        link = (e.get('webpage_url') or e.get('url') or '').strip()
+        if not title or not link:
+            continue
+        items.append(CollectedItem(
+            title=title[:200],
+            url=link,
+            heat_score=0,
+            content='',
+        ))
     return items
 
 
 class AgentReachBackend(BaseBackend):
     name = 'agent_reach'
 
-    def fetch(self, source, timeout: int = 60) -> list[CollectedItem]:
-        cli = settings.AGENT_REACH_CLI
-        platform = (source.params or {}).get('platform', '')
-        if not cli or not platform:
-            return []
-        if not Path(cli).is_file():
-            return []
-        cmd = [cli, 'read', platform, '--max', '20']
-        try:
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout,
-                encoding='utf-8', errors='replace',
-            )
-        except (FileNotFoundError, subprocess.TimeoutExpired):
-            return []
-        if result.returncode != 0:
-            return []
-        return parse_agent_reach_output(result.stdout)
+    def fetch(self, source, timeout: int = 30) -> list[CollectedItem]:
+        if source.source_type == source.SourceType.RSS:
+            return fetch_feed(source, timeout=timeout)
+        if (source.params or {}).get('mode') == 'youtube':
+            return fetch_youtube(source, timeout=timeout)
+        return []

@@ -5,7 +5,7 @@
       <div class="sidebar-head">
         <router-link to="/" class="logo" @click="closeSidebar">
           <span class="logo-icon">🔥</span>
-          <span class="logo-text nav-label">每日热点</span>
+          <span class="logo-text nav-label">热点资讯</span>
         </router-link>
         <button class="collapse-btn" :title="sidebarCollapsed ? '展开侧栏' : '收起侧栏'" @click="toggleSidebarCollapsed">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -17,30 +17,30 @@
 
       <nav class="side-nav">
         <router-link to="/" class="nav-item" @click="closeSidebar">
-          <span class="nav-icon">🏠</span><span class="nav-label">热点浏览</span>
+          <Home class="nav-icon" :size="18"/><span class="nav-label">热点资讯</span>
         </router-link>
         <router-link to="/news" class="nav-item" @click="closeSidebar">
-          <span class="nav-icon">📰</span><span class="nav-label">今日要闻</span>
+          <Newspaper class="nav-icon" :size="18"/><span class="nav-label">今日要闻</span>
         </router-link>
         <router-link to="/ai" class="nav-item" @click="closeSidebar">
-          <span class="nav-icon">🤖</span><span class="nav-label">AI 工作台</span>
+          <Bot class="nav-icon" :size="18"/><span class="nav-label">AI 工作台</span>
         </router-link>
 
         <!-- 统一按钮：一键采集 -->
         <button class="nav-item" :class="{ collecting }" :disabled="collecting" @click="handleCollect">
-          <span class="nav-icon">📥</span>
+          <Download class="nav-icon" :size="18"/>
           <span class="nav-label">{{ collecting ? '采集中…' : '一键采集' }}</span>
         </button>
         <!-- 统一按钮：采集状态 -->
         <router-link to="/collection" class="nav-item" @click="closeSidebar">
-          <span class="nav-icon">📊</span><span class="nav-label">采集状态</span>
+          <BarChart2 class="nav-icon" :size="18"/><span class="nav-label">采集状态</span>
         </router-link>
       </nav>
 
       <!-- 左下角设置（与导航按钮同风格） -->
       <div class="sidebar-foot">
         <button class="nav-item" @click="showSettings = true">
-          <span class="nav-icon">⚙️</span><span class="nav-label">设置</span>
+          <Settings class="nav-icon" :size="18"/><span class="nav-label">设置</span>
         </button>
       </div>
     </aside>
@@ -49,31 +49,29 @@
     <div v-if="sidebarOpen" class="sidebar-mask" @click="closeSidebar"></div>
 
     <div class="shell-main">
-      <!-- 顶栏 -->
+      <!-- 顶栏：品牌 + 分类 tab -->
       <header class="topbar">
         <button class="hamburger" aria-label="菜单" @click="toggleSidebar">☰</button>
-        <h1 class="page-title">{{ pageTitle }}</h1>
+        <router-link to="/" class="topbar-brand">
+          <span class="brand-icon">🔥</span><span class="brand-name">热点资讯</span>
+        </router-link>
 
-        <!-- 各平台：放在顶部标题栏（仅首页） -->
-        <div class="topbar-platforms">
+        <div v-if="['home', 'platform', 'news'].includes(route.name)" class="topbar-platforms">
           <div class="topbar-tabs">
             <button
-              v-if="['home', 'platform', 'news'].includes(route.name)"
               class="overview-tab"
               :class="{ active: route.name === 'home' }"
               @click="router.push('/')"
             >
-              🔥 热点总览
+              🔥 资讯总览
             </button>
             <PlatformTabs
-              v-if="['home', 'platform', 'news'].includes(route.name)"
               :platforms="hotPlatforms"
               :active-slug="route.name === 'platform' ? String(route.params.slug || '') : ''"
               compact
               @select="onPlatformSelect"
             />
             <button
-              v-if="['home', 'platform', 'news'].includes(route.name)"
               class="overview-tab"
               :class="{ active: route.name === 'news' }"
               @click="router.push('/news')"
@@ -82,11 +80,17 @@
             </button>
           </div>
         </div>
+
+        <h1 v-else class="page-title">{{ pageTitle }}</h1>
       </header>
 
-      <!-- 内容区 -->
+      <!-- 内容区（路由过渡） -->
       <main class="shell-content">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <transition name="page-fade" mode="out-in">
+            <component :is="Component" />
+          </transition>
+        </router-view>
       </main>
     </div>
 
@@ -107,6 +111,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { Home, Newspaper, Bot, Download, BarChart2, Settings } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { refreshData, getPlatforms } from '../api'
 import { toggleTheme, getTheme } from '../utils/theme'
@@ -136,7 +141,7 @@ function toggleSidebarCollapsed() {
 }
 
 const TITLES = {
-  home: '热点总览',
+  home: '资讯总览',
   platform: '平台热榜',
   news: '今日要闻',
   'article-detail': '热点详情',
@@ -219,7 +224,7 @@ async function handleLogout() {
   background: var(--bg-primary);
 }
 .sidebar {
-  width: 200px;
+  width: 168px;
   flex-shrink: 0;
   background: var(--bg-card);
   border-right: 1px solid var(--border-color);
@@ -344,11 +349,26 @@ async function handleLogout() {
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   padding: 12px 24px;
   background: var(--bg-header);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-color);
+}
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.brand-icon {
+  font-size: 18px;
+}
+.brand-name {
+  white-space: nowrap;
 }
 .hamburger {
   display: none;
@@ -419,7 +439,7 @@ async function handleLogout() {
     left: 0;
     top: 0;
     bottom: 0;
-    width: 200px !important;
+    width: 168px !important;
     transform: translateX(-100%);
     transition: transform 0.25s ease;
     height: 100vh;

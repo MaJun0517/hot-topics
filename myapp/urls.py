@@ -12,7 +12,6 @@ from myapp.views import (
     analyze_articles,
     collection_status,
     trend_overview,
-    heat_history,
     news_digest,
     news_sources,
     ai_conversations,
@@ -39,7 +38,6 @@ urlpatterns = [
     path('analyze/', analyze_articles, name='analyze-articles'),
     path('collection-status/', collection_status, name='collection-status'),
     path('trends/', trend_overview, name='trend-overview'),
-    path('heat-history/', heat_history, name='heat-history'),
     # 新闻（资讯流）— 显式 path 放 router.register 之前，避免被 news/{pk} 遮蔽
     path('news/digest/', news_digest, name='news-digest'),
     path('news/sources/', news_sources, name='news-sources'),

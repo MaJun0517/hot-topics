@@ -1,5 +1,21 @@
 # 已知问题 & 修复记录
 
+## 2026-08-26 P4 资讯平台化改造（前端重构 + 后端清理）
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 品牌局限于「每日热点」，与新闻模块不符 | 只有热榜概念，不覆盖官方新闻 | **改名「热点资讯」**，顶栏「资讯总览」→「总览」，全站文案替换 |
+| 首页加载/切换闪烁（先空态后填充、整页 opacity 0 卡住） | ①整页路由过渡在异步内容下 transitionend 不触发卡住 opacity 0；②空态→数据突然填充；③`v-reveal` 默认 opacity 0 被异步重渲染时序卡住 | **移除整页路由过渡 + reveal 改默认可见（仅视口外加 pending）+ 首页数据 60s 缓存（SPA 内切回首帧即内容）+ 骨架屏（尺寸对齐内容）+ 内容行淡入 feedIn** |
+| 顶栏 tab 按钮顶部被裁/被白条遮挡（多次反馈） | ①`.topbar-tabs` `overflow-x:auto` 推导 `overflow-y:auto` 裁圆角；②`backdrop-filter:blur` 边缘白条伪影；③`PlatformTabs` 吸顶版 `z-index:99`+背景被 compact 继承，层级盖住相邻 pill | 加 tabs 纵向内边距、移除 blur、compact 重置 `z-index:auto`+背景透明、tabs 容器 `z-index:50` 最顶层、悬浮取消 `translateY(-1px)` |
+| 顶栏 tab 重构（分段控件 → 按钮 + 平台色） | 扁平分段不满足「按钮 + 区分颜色」 | 定稿：**彩色按钮**——选中平台品牌色填充，未选中白底+品牌色描边/文字；`总览/要闻` accent 蓝；全部固定 `height:34px` 统一（emoji 字形高度差异致大小不一） |
+| 首页信息流删除，各平台热榜升为主内容 | 信息流（跨平台最热）与平台热榜重复 | 删除信息流，**各平台热榜 2×2 大卡**（每平台 Top8，每平台单独拉取防霸榜）为主，今日要闻下移全宽；统计改 5 张分离卡片 + 悬浮特效 |
+| 平台页 `/platform/:slug` 删除，改**平台热榜弹窗** | 平台内容独立页面价值低 | 移除路由 + PlatformView/FeedGrid/FeedCard；`PlatformModal`（Top100 + 爆/热徽章）由首页平台卡片 / 顶栏平台按钮触发，点击条目直达原文（Pinia 坑：state `open` 与 action `open` 同名冲突，改名 `isOpen`） |
+| 热点详情页 `/article/:id` 删除 | 热榜无正文，详情页只有摘要/AI分析/轨迹，价值低 | 移除路由 + DetailView；点击热榜条目**直接打开原文链接**；清理 ArticleList/ArticleCard/getArticle/getRelated |
+| 热榜文章不要封面图/正文概要 | 热榜标题+热度即可，抓 og:image/og:description 价值低且拖慢采集 | 移除 og:image 采集（fetch_og_image/CollectedItem.cover_image）+ FeedCard 简化为纯标题+标签/热度/关键词 |
+| 新闻模块无详情页（有正文但看不到） | NewsItem.content 存正文，但列表只外链 | 新增 `/news/:id` 新闻详情页（官方源 HTML 正文 + 来源徽章/重要度/同题数/查看原文），列表行改站内跳转 |
+| 历史数据（旧文章无封面/概要） | 采集只影响新数据 | 用户决定不回填；新增 `cleanup_hot` 命令按保留窗口（默认 7 天 `updated_at` 未刷新）清理旧热点，HeatSnapshot 级联 |
+| 后端死端点清理 | 前端移除后 `related`、`heat-history` 无调用方 | 删除 `services/related.py`、`ArticleViewSet.related`、`heat_history` 视图/路由 及对应测试；移除 superpowers 设计/计划文档（已偏离实现） |
+
 ## 2026-08-26 采集链路精简：移除 AI 关键字/情感分析
 
 | 问题/改动 | 根因/说明 | 修复/状态 |

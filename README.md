@@ -1,6 +1,6 @@
-# 🔥 每日热点聚合平台
+# 🔥 热点资讯
 
-> 面向网络内容创作者的热点雷达：多平台热榜聚合（微博/百度/抖音/B站）+ 官方权威新闻（央视/凤凰/联合早报/财新）+ 对话式 AI 工作台。P1 采集层、P2 AI 工作台后端、P3 前端整体重构（App Shell）均已交付。
+> 面向网络内容创作者的热点雷达：多平台热榜聚合（微博/百度/抖音/B站）+ 官方权威新闻（央视/凤凰/联合早报/财新）+ 对话式 AI 工作台。P1 采集层、P2 AI 工作台后端、P3 前端整体重构（App Shell）、P4 资讯平台化改造均已交付。
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python)
 ![Django](https://img.shields.io/badge/Django-6.0-092E20?logo=django)
@@ -17,7 +17,7 @@
 | 🎯 **多后端采集** | `public_api`（公开 JSON API）+ Crawl4AI/Firecrawl 渲染 + **Playwright**（SPA/XHR 截获）+ **RSSHub**（自托管 RSS 生成器）+ AnySearch（末级兜底），后端池化（`Source` 配置驱动） |
 | 🔥 **双模块** | 平台按 `Platform.category`(hot/news) 分流：**热榜模块**（微博/百度/抖音/B站，写 HotArticle）+ **新闻模块**（官方权威 4 源 → NewsItem + 每日要闻） |
 | ⚡ **并发抓取** | `ThreadPoolExecutor` 源级并行抓取，upsert + 下榜删除 + 热度快照（HeatSnapshot） |
-| 🏠 **聚合首页** | 热点总览：数据概览条 + 今日跨平台最热 + 各平台热榜 + 今日要闻；平台内容独立为 `/platform/:slug` |
+| 🏠 **聚合首页** | 总览：数据统计卡 + 各平台热榜 2×2 + 今日要闻；点平台卡片/顶栏平台按钮**弹出详细热榜**（Top100） |
 | 🗞 **每日要闻** | `news.py` 漏斗（硬过滤→去重→借热度→聚类→AI精筛），官方权威新闻 Top 6 |
 | 🤖 **AI 工作台** | LangGraph 智能体（DeepSeek fast/reason）+ 工具注册表 + **类 Claude 写操作审批** + SSE 流式聊天 + 节点式消息 |
 | 🏗️ **App Shell UI** | 可收起侧栏 + 顶栏平台标签 + 设置弹窗（系统设置/账号管理）+ **深色模式**（令牌层覆盖，localStorage 持久化） |
@@ -65,10 +65,9 @@ python manage.py login_session <slug>               # Playwright 登录会话（
 
 | 路径 | 页面 |
 |------|------|
-| `/` | 热点总览：数据概览条 + 今日跨平台最热 + 各平台热榜 + 今日要闻 |
-| `/platform/:slug` | 平台页：单平台热榜（排名/热度/爆热标签） |
-| `/article/:id` | 详情页：单篇热点 + 热度轨迹（SVG 走势） |
+| `/` | 总览：统计卡 + 各平台热榜 2×2 + 今日要闻；点平台卡片/顶栏按钮弹**平台热榜弹窗**（Top100，点击条目直达原文） |
 | `/news` | 今日要闻：官方权威新闻 + 最新资讯流（来源筛选） |
+| `/news/:id` | 新闻详情：官方源正文（HTML 排版） |
 | `/ai` | AI 工作台：三栏对话式智能体（SSE 流式 + 工具/审批/图表/报告卡 + 用量） |
 | `/collection` | 采集状态：源健康列表 |
 
@@ -98,7 +97,7 @@ Django 6 / DRF / PostgreSQL 18
 ## 🧪 测试
 
 ```bash
-python manage.py test myapp.tests      # 167 个测试，全部通过
+python manage.py test myapp.tests      # 170 个测试，全部通过
 ```
 
 ---

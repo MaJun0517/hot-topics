@@ -3,19 +3,19 @@ from pathlib import Path
 
 import django_filters
 from django.conf import settings
-from django.db.models import Count, Sum
+from django.db.models import Sum
 from django.http import FileResponse, StreamingHttpResponse
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets, filters, status, permissions
 from rest_framework.authtoken.models import Token
-from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from myapp.models import (
-    Platform, HotArticle, NewsItem, Source, HeatSnapshot,
+    Platform, HotArticle, NewsItem, Source,
     AiApproval, AiConversation, AiMessage, AiToolRun, AiUsage,
 )
 from myapp.services import ingest
@@ -194,13 +194,6 @@ class ArticleViewSet(viewsets.ReadOnlyModelViewSet):
             return HotArticleListSerializer
         return HotArticleDetailSerializer
 
-    @action(detail=True, methods=['get'])
-    def related(self, request, pk=None):
-        """相关推荐：关键词交集 + 同平台 + 热度档（services/related.py）。"""
-        from myapp.services.related import get_related_articles
-        results = get_related_articles(self.get_object(), top_n=8)
-        return Response({'results': HotArticleListSerializer(results, many=True).data})
-
 
 # --------- News（资讯流）API ----------
 
@@ -262,36 +255,6 @@ def trend_overview(request):
     from myapp.services.trends import trend_overview as _trend_overview
     platform_slug = request.query_params.get('platform', None)
     return Response(_trend_overview(platform_slug))
-
-
-@api_view(['GET'])
-def heat_history(request):
-    """热度历史：按日聚合 HeatSnapshot（上榜数/热度总和/各平台热度）。"""
-    try:
-        days = int(request.query_params.get('days', 7))
-    except (TypeError, ValueError):
-        days = 7
-    days = max(1, min(days, 30))
-    since = timezone.now() - timezone.timedelta(days=days)
-    snaps = HeatSnapshot.objects.filter(captured_at__gte=since)
-
-    day_expr = "to_char(captured_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')"
-    by_day = list(snaps.extra(select={'date': day_expr})
-                  .values('date')
-                  .annotate(count=Count('id'), total_heat=Sum('heat'))
-                  .order_by('date'))
-    by_platform = list(snaps.extra(select={'date': day_expr})
-                       .values('date', 'article__platform__slug')
-                       .annotate(heat=Sum('heat')))
-    pf_map: dict[str, dict[str, int]] = {}
-    for row in by_platform:
-        pf_map.setdefault(row['date'], {})[row['article__platform__slug']] = row['heat']
-    points = [
-        {'date': r['date'], 'count': r['count'], 'total_heat': r['total_heat'],
-         'platforms': pf_map.get(r['date'], {})}
-        for r in by_day
-    ]
-    return Response({'days': days, 'points': points})
 
 
 # --------- AI 工作台（会话 / 消息 / 流式 / 审批 / 报告 / 用量）---------

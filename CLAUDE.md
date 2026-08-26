@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-每日热点平台 — 多平台热点聚合 + AI 分析 + 对话式 AI 工作台 + 飞书推送。后端 Django 6 + DRF + PostgreSQL 18，前端 Vue 3 + Vite（App Shell）。P1 采集层 / P2 AI 工作台后端 / P3 前端整体重构均已交付。
+热点资讯平台 — 多平台热点聚合 + 官方权威新闻 + AI 分析 + 对话式 AI 工作台 + 飞书推送。后端 Django 6 + DRF + PostgreSQL 18，前端 Vue 3 + Vite（App Shell）。P1 采集层 / P2 AI 工作台后端 / P3 前端重构 / P4 资讯平台化改造均已交付。
 
 ## 快速启动
 
@@ -24,7 +24,7 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 - **入库**：`save_items` 按 `(platform, source_url)` **upsert + 下榜删除** + `HeatSnapshot` 热度快照，保留文章 id 与 AI 分析字段
 - **AI 工作台**：`myapp/services/ai_agent/`（LangGraph 图 / 工具注册表 / SSE 流式 / 审批 / 用量）；DeepSeek fast/reason 两档；**类 Claude 写操作审批**（`interrupt()` → SSE `approval_required` → resolve 端点续跑）
 - **匿名可用**：AI 端点无登录门槛，未登录落 `guest` 用户作用域（`views._effective_user_id`）；登录可选（个人会话持久化）
-- **前端**：App Shell（`MainLayout` 可收起左导航 + 顶栏平台标签 + 左下角设置弹窗）；路由 `/` 热点总览（聚合首页：概览条+跨平台最热+各平台热榜+AI趋势）· `/platform/:slug` 平台页 · `/article/:id` 详情 · `/ai` 工作台 · `/collection` 采集状态；**深色模式** `html[data-theme=dark]` 令牌覆盖（`frontend/src/assets/styles/variables.css`）+ localStorage 持久化
+- **前端**：App Shell（`MainLayout` 可收起左导航 + 顶栏平台按钮 + 左下角设置弹窗）；路由 `/` 总览（统计卡 + 各平台热榜 2×2 + 今日要闻 + AI 分析）· `/news` 要闻 · `/news/:id` 新闻详情（官方源 HTML 正文）· `/ai` 工作台 · `/collection` 采集状态；**无平台页/热点详情页**——点平台卡片/顶栏平台按钮弹**平台热榜弹窗**（`PlatformModal` + `stores/platformModal.js`，Top100，点击条目直达原文）；**深色模式** `html[data-theme=dark]` 令牌覆盖（`frontend/src/assets/styles/variables.css`）+ localStorage 持久化
 - **结构化字段**：`hot_level`(0/3/5) 与 `ai_summary_type`(platform/cross) 取代 emoji 字符串匹配与 `[Cross]` 前缀协议
 - **新库初始化**：`migrate` → `seed_platforms` → `seed_sources` → `createsuperuser`
 
@@ -39,7 +39,7 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 .venv\Scripts\python.exe manage.py cleanup_hot [--days 7] [--dry-run]   # 清理旧热点（超保留窗口未刷新删除，HeatSnapshot 级联）
 .venv\Scripts\python.exe manage.py seed_platforms                      # 初始化平台（幂等）
 .venv\Scripts\python.exe manage.py seed_sources                        # 初始化默认源（幂等）
-.venv\Scripts\python.exe manage.py test myapp.tests                    # 176 个测试全部通过
+.venv\Scripts\python.exe manage.py test myapp.tests                    # 170 个测试全部通过
 .venv\Scripts\python.exe -X utf8 manage.py shell                       # -X utf8 防 GBK 报错
 ```
 

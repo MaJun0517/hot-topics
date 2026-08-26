@@ -5,7 +5,7 @@
       :key="p.slug"
       class="tab"
       :class="{ active: activeSlug === p.slug }"
-      :style="tabStyle(p, activeSlug === p.slug)"
+      :style="tabStyle(p, activeSlug === p.slug, compact)"
       @click="$emit('select', p.slug)"
     >
       <span class="tab-icon">{{ p.icon }}</span>
@@ -22,7 +22,13 @@ defineProps({
 })
 defineEmits(['select'])
 
-function tabStyle(p, isActive) {
+function tabStyle(p, isActive, compact) {
+  if (compact) {
+    // 顶栏统一为「资讯总览」样式（accent 蓝，不区分平台品牌色）
+    return isActive
+      ? { background: 'var(--color-accent)', color: '#fff', borderColor: 'var(--color-accent)' }
+      : { background: 'var(--bg-card)', borderColor: 'var(--color-accent)', color: 'var(--color-accent)' }
+  }
   if (isActive) {
     return { background: p.color, color: '#fff', borderColor: p.color }
   }
@@ -97,5 +103,9 @@ function tabStyle(p, isActive) {
 }
 .platform-tabs.compact .tab-icon {
   font-size: 15px;
+}
+/* 顶栏紧凑版与「资讯总览」保持一致：选中无投影 */
+.platform-tabs.compact .tab.active {
+  box-shadow: none;
 }
 </style>

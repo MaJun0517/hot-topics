@@ -1,13 +1,9 @@
 <template>
   <div class="platform-layout">
-    <!-- 左栏：平台内容（平台名已由顶栏标题展示，这里不再重复） -->
+    <!-- 左栏：平台内容（列表式缩略图 + 无限滚动） -->
     <div class="main-col">
       <div v-if="error" class="error-msg">{{ error }}</div>
-      <!-- 排行榜模式（前 3 可见，其余折叠展开） -->
-      <ArticleList v-if="isRanked" :articles="articles" />
-      <!-- 信息流模式（10 条起 + 无限滚动） -->
       <FeedGrid
-        v-else
         :articles="articles"
         :hasMore="hasMore"
         :loadingMore="loadingMore"
@@ -26,7 +22,6 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getPlatforms, getArticles } from '../api'
-import ArticleList from '../components/ArticleList.vue'
 import FeedGrid from '../components/FeedGrid.vue'
 import TrendSidebar from '../components/TrendSidebar.vue'
 
@@ -46,10 +41,6 @@ const totalCount = ref(0)
 
 const currentPlatform = computed(() =>
   platforms.value.find(p => p.slug === slug.value) || null
-)
-
-const isRanked = computed(() =>
-  currentPlatform.value?.display_type === 'ranked'
 )
 
 async function loadPlatforms() {
@@ -125,9 +116,9 @@ watch(
   display: flex;
   gap: 24px;
   align-items: flex-start;
-  max-width: 1360px;
-  margin: 0;
-  padding: 0 20px;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 0 24px;
 }
 .main-col {
   flex: 1;

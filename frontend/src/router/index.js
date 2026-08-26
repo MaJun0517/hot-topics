@@ -7,11 +7,6 @@ const routes = [
     component: () => import('../views/HomeView.vue'),
   },
   {
-    path: '/article/:id',
-    name: 'article-detail',
-    component: () => import('../views/DetailView.vue'),
-  },
-  {
     path: '/ai',
     name: 'ai-workbench',
     component: () => import('../views/WorkbenchView.vue'),

@@ -76,7 +76,6 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import api from '../api'
 import { getPlatforms, getArticles, getNewsDigest, getTrends } from '../api'
 import { getHomeCache, setHomeCache } from '../utils/homeCache'
@@ -84,7 +83,6 @@ import { usePlatformModal } from '../stores/platformModal'
 import StatsStrip from '../components/StatsStrip.vue'
 import AiTrendCard from '../components/chat/AiTrendCard.vue'
 
-const router = useRouter()
 const platformModal = usePlatformModal()
 
 const platforms = ref([])
@@ -160,7 +158,8 @@ function lastCollectedText() {
   return `${Math.floor(hr / 24)} 天前`
 }
 function goArticle(a) {
-  router.push(`/article/${a.id}`)
+  // 无详情页：直接打开原文链接
+  if (a.source_url) window.open(a.source_url, '_blank', 'noopener')
 }
 function openPlatform(p) {
   platformModal.open(p)

@@ -30,10 +30,6 @@ export function getArticles(params = {}) {
   return api.get('/articles/', { params: query }).then(r => r.data)
 }
 
-export function getArticle(id) {
-  return api.get(`/articles/${id}/`).then(r => r.data)
-}
-
 // --------- Auth APIs ---------
 
 export const authAPI = {
@@ -94,10 +90,6 @@ export function getTrends(platform = null) {
   const params = {}
   if (platform) params.platform = platform
   return api.get('/trends/', { params }).then(r => r.data)
-}
-
-export function getRelated(id) {
-  return api.get(`/articles/${id}/related/`).then(r => r.data)
 }
 
 export function getHeatHistory(days = 7) {

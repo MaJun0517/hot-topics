@@ -27,12 +27,10 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { usePlatformModal } from '../stores/platformModal'
 import { getArticles } from '../api'
 
 const store = usePlatformModal()
-const router = useRouter()
 
 const platform = computed(() => store.platform)
 const items = ref([])
@@ -68,7 +66,8 @@ function fmtHeat(h) {
 }
 function goArticle(a) {
   store.close()
-  router.push(`/article/${a.id}`)
+  // 无详情页：直接打开原文链接
+  if (a.source_url) window.open(a.source_url, '_blank', 'noopener')
 }
 </script>
 

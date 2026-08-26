@@ -1,128 +1,113 @@
 <template>
-  <div class="container detail-page">
+  <div class="detail-layout">
     <div v-if="loading" class="loading">加载中...</div>
+
     <template v-else-if="article">
-      <router-link to="/" class="back-link">← 返回首页</router-link>
-      <article class="detail-card">
+      <!-- 左主栏：阅读 -->
+      <div class="detail-main">
+        <router-link to="/" class="back-link">← 返回资讯总览</router-link>
+
         <div class="detail-header">
           <span class="platform-badge" :style="{ background: article.platform_color }">
             {{ article.platform_icon }} {{ article.platform_name }}
           </span>
-          <span class="heat" :style="{ color: article.platform_color }">
-            🔥 {{ article.heat_score >= 10000 ? (article.heat_score / 10000).toFixed(0) + '万' : article.heat_score }}热度
-          </span>
+          <span class="heat">🔥 {{ fmtHeat(article.heat_score) }}</span>
         </div>
+
         <h1 class="detail-title">{{ article.title }}</h1>
-        <time class="detail-time">{{ new Date(article.published_at).toLocaleString('zh-CN') }}</time>
+
+        <div class="detail-meta">
+          {{ fmtTime(article.published_at) }} · {{ article.platform_name }} ·
+          <span v-if="listedFor">{{ listedFor }}上榜</span>
+        </div>
+
         <div class="detail-summary">{{ article.summary }}</div>
 
-        <!-- AI 分析区域 -->
-        <div v-if="hasAiAnalysis" class="ai-section">
-          <div class="ai-section-header">
-            <span class="ai-icon">🤖</span>
-            <span>AI 分析</span>
-          </div>
-          <!-- 关键词 -->
-          <div v-if="article.ai_keywords?.length" class="ai-keywords">
-            <span class="ai-label">关键词</span>
-            <span
-              class="ai-keyword-tag"
-              v-for="(kw, idx) in article.ai_keywords"
-              :key="idx"
-            >{{ kw }}</span>
-          </div>
-          <!-- 情感倾向 -->
-          <div v-if="article.ai_sentiment" class="ai-sentiment">
-            <span class="ai-label">情感倾向</span>
-            <span
-              class="sentiment-badge"
-              :class="'sentiment-' + article.ai_sentiment"
-            >{{ sentimentLabel(article.ai_sentiment) }}</span>
-          </div>
-          <!-- AI 摘要 -->
-          <div v-if="article.ai_summary" class="ai-summary-block">
-            <span class="ai-label">趋势解读</span>
-            <p class="ai-summary-text">{{ article.ai_summary }}</p>
-          </div>
-        </div>
-
-        <!-- 热度轨迹 -->
         <div v-if="trajectory.length >= 2" class="trajectory-block">
           <div class="trajectory-head">
-            <span class="ai-icon">📈</span>
-            <span>热度轨迹</span>
-            <span class="trajectory-trend" :class="trendClass">
-              {{ trendText }}
-            </span>
+            <span>📈 热度轨迹</span>
+            <span class="trajectory-trend" :class="trendClass">{{ trendText }}</span>
           </div>
-          <svg class="trajectory-svg" viewBox="0 0 300 60" preserveAspectRatio="none">
-            <polyline
-              :points="points"
-              fill="none"
-              stroke="#2563eb"
-              stroke-width="2"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-            />
-            <circle
-              v-for="(p, i) in svgPoints"
-              :key="i"
-              :cx="p.x"
-              :cy="p.y"
-              r="2.5"
-              fill="#2563eb"
-            />
-          </svg>
+          <LineChart :data="trajectoryData" height="140px" />
         </div>
 
-        <a
-          v-if="article.source_url"
-          :href="article.source_url"
-          target="_blank"
-          rel="noopener"
-          class="source-link"
-        >
-          查看原文 →
-        </a>
-      </article>
+        <div class="detail-actions">
+          <a v-if="article.source_url" :href="article.source_url" target="_blank" rel="noopener" class="btn-primary">查看原文 →</a>
+          <button class="btn-ghost" @click="copyTitle">{{ copied ? '已复制 ✓' : '复制标题' }}</button>
+        </div>
+      </div>
+
+      <!-- 右栏：AI 解读 + 关联 -->
+      <div class="detail-side">
+        <div v-if="hasAiAnalysis" class="ai-card">
+          <div class="ai-card-head">🤖 AI 解读</div>
+          <div v-if="article.ai_keywords?.length" class="kw-row">
+            <span v-for="kw in article.ai_keywords" :key="kw" class="kw-tag">{{ kw }}</span>
+          </div>
+          <span v-if="article.ai_sentiment" class="sentiment-badge" :class="'sentiment-' + article.ai_sentiment">
+            {{ sentimentLabel(article.ai_sentiment) }}
+          </span>
+          <p v-if="article.ai_summary" class="ai-text">{{ article.ai_summary }}</p>
+        </div>
+
+        <div v-if="platformTop.length" class="side-card">
+          <div class="side-card-head">💬 {{ article.platform_name }} 热榜</div>
+          <ol class="side-list">
+            <li v-for="(a, i) in platformTop" :key="a.id" class="side-row" @click="goArticle(a)">
+              <span class="rank" :class="{ cur: a.id === article.id }">{{ i + 1 }}</span>
+              <span class="title">{{ a.title }}</span>
+              <span class="h">{{ fmtHeat(a.heat_score) }}</span>
+            </li>
+          </ol>
+        </div>
+
+        <div v-if="related.length" class="side-card">
+          <div class="side-card-head">🔗 相关热点</div>
+          <ol class="side-list">
+            <li v-for="a in related" :key="a.id" class="side-row" @click="goArticle(a)">
+              <span class="dot">·</span>
+              <span class="title">{{ a.title }}</span>
+            </li>
+          </ol>
+        </div>
+      </div>
     </template>
+
     <div v-else class="not-found">文章不存在</div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
-import { getArticle } from '../api'
+import { useRoute, useRouter } from 'vue-router'
+import { getArticle, getRelated, getArticles } from '../api'
+import LineChart from '../components/charts/LineChart.vue'
 
 const route = useRoute()
+const router = useRouter()
 const article = ref(null)
+const related = ref([])
+const platformTop = ref([])
 const loading = ref(true)
+const copied = ref(false)
 
 const hasAiAnalysis = computed(() =>
   article.value?.ai_keywords?.length ||
   article.value?.ai_sentiment ||
   article.value?.ai_summary
 )
-
 const trajectory = computed(() => article.value?.heat_trajectory || [])
-
-const svgPoints = computed(() => {
-  const t = trajectory.value
-  if (t.length < 2) return []
-  const heats = t.map(p => p.heat)
-  const min = Math.min(...heats)
-  const max = Math.max(...heats)
-  const range = max - min || 1
-  const W = 300
-  const H = 60
-  return t.map((p, i) => ({
-    x: (i / (t.length - 1)) * W,
-    y: H - 6 - ((p.heat - min) / range) * (H - 12),
-  }))
+const trajectoryData = computed(() =>
+  trajectory.value.map(p => ({ date: (p.captured_at || '').slice(0, 10).slice(5), value: p.heat }))
+)
+const listedFor = computed(() => {
+  const f = article.value?.first_seen_at
+  if (!f) return ''
+  const mins = Math.floor((Date.now() - new Date(f).getTime()) / 60000)
+  if (mins < 60) return `${mins} 分钟`
+  if (mins < 1440) return `${Math.floor(mins / 60)} 小时`
+  return `${Math.floor(mins / 1440)} 天`
 })
-
-const points = computed(() => svgPoints.value.map(p => `${p.x},${p.y}`).join(' '))
 
 const trendClass = computed(() => {
   const t = trajectory.value
@@ -133,20 +118,45 @@ const trendClass = computed(() => {
   if (last < first * 0.95) return 'down'
   return 'flat'
 })
+const trendText = computed(() => ({ up: '▲ 上升', down: '▼ 下降', flat: '— 平稳' })[trendClass.value])
 
-const trendText = computed(() => {
-  const map = { up: '▲ 上升', down: '▼ 下降', flat: '— 平稳' }
-  return map[trendClass.value]
-})
-
+function fmtHeat(h) {
+  if (h == null) return '—'
+  return h >= 10000 ? (h / 10000).toFixed(1) + '万' : String(h)
+}
+function fmtTime(s) {
+  const d = new Date(s)
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
 function sentimentLabel(s) {
-  const map = { positive: '😊 正面', negative: '😟 负面', neutral: '😐 中性' }
-  return map[s] || s
+  return ({ positive: '😊 正面', negative: '😟 负面', neutral: '😐 中性' })[s] || s
+}
+async function copyTitle() {
+  try {
+    await navigator.clipboard.writeText(article.value?.title || '')
+    copied.value = true
+    setTimeout(() => (copied.value = false), 1500)
+  } catch { /* 忽略剪贴板权限失败 */ }
+}
+function goArticle(a) {
+  router.push(`/article/${a.id}`)
 }
 
 onMounted(async () => {
   try {
-    article.value = await getArticle(route.params.id)
+    const id = route.params.id
+    const [art, rel] = await Promise.all([
+      getArticle(id),
+      getRelated(id).catch(() => ({ results: [] })),
+    ])
+    article.value = art
+    related.value = (rel.results || []).slice(0, 6)
+    if (art.platform_slug) {
+      const top = await getArticles({ platform: art.platform_slug, ordering: '-heat_score', page_size: 5 })
+        .catch(() => ({ results: [] }))
+      platformTop.value = top.results || []
+    }
   } catch {
     article.value = null
   } finally {
@@ -156,29 +166,35 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.detail-page {
-  max-width: 780px;
+.detail-layout {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.detail-main {
+  flex: 1;
+  min-width: 0;
+  max-width: 760px;
+}
+.detail-side {
+  flex: 0 0 300px;
 }
 .back-link {
   display: inline-block;
-  margin-bottom: 20px;
-  font-size: 14px;
+  margin-bottom: 16px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .back-link:hover {
   color: var(--text-primary);
 }
-.detail-card {
-  background: var(--bg-card);
-  border-radius: var(--radius-card);
-  padding: 28px;
-  box-shadow: var(--shadow-card);
-}
 .detail-header {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 .platform-badge {
   color: #fff;
@@ -187,127 +203,35 @@ onMounted(async () => {
   border-radius: 10px;
 }
 .heat {
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--color-heat);
+  font-size: 14px;
+  font-weight: 700;
 }
 .detail-title {
   font-size: 24px;
   font-weight: 700;
   line-height: 1.4;
   color: var(--text-primary);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
-.detail-time {
-  font-size: 13px;
+.detail-meta {
+  font-size: 12px;
   color: var(--text-muted);
-  display: block;
-  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 18px;
 }
 .detail-summary {
   font-size: 15px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-  margin-bottom: 24px;
-}
-.source-link {
-  display: inline-block;
-  color: var(--tab-active-bg);
-  font-size: 14px;
-  font-weight: 500;
-  padding: 8px 16px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  transition: all 0.2s;
-}
-.source-link:hover {
-  border-color: var(--tab-active-bg);
-}
-.loading, .not-found {
-  text-align: center;
-  padding: 80px 0;
-  color: var(--text-muted);
-  font-size: 15px;
-}
-
-/* ---- AI Analysis ---- */
-.ai-section {
-  background: var(--bg-primary);
-  border-radius: 10px;
-  padding: 20px;
-  margin-bottom: 24px;
-  border: 1px solid var(--border-color);
-}
-.ai-section-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 700;
+  line-height: 2;
   color: var(--text-primary);
-  margin-bottom: 14px;
-}
-.ai-icon {
-  font-size: 18px;
-}
-.ai-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-right: 8px;
-  text-transform: uppercase;
-}
-.ai-keywords {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.ai-keyword-tag {
-  font-size: 12px;
-  padding: 2px 10px;
-  border-radius: 10px;
-  background: var(--tab-active-bg);
-  color: var(--tab-active-text);
-  font-weight: 500;
-}
-.ai-sentiment {
-  display: flex;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.sentiment-badge {
-  font-size: 13px;
-  padding: 3px 12px;
-  border-radius: 10px;
-  font-weight: 600;
-}
-.sentiment-positive {
-  background: #e8f5e9;
-  color: #2e7d32;
-}
-.sentiment-negative {
-  background: #fce4ec;
-  color: #c62828;
-}
-.sentiment-neutral {
-  background: #f5f5f5;
-  color: #616161;
-}
-.ai-summary-block {
-  margin-top: 8px;
-}
-.ai-summary-text {
-  font-size: 13.5px;
-  line-height: 1.7;
-  color: var(--text-secondary);
-  margin-top: 4px;
+  margin-bottom: 22px;
 }
 .trajectory-block {
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  padding: 14px 16px;
-  margin-bottom: 24px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
 }
 .trajectory-head {
   display: flex;
@@ -316,14 +240,13 @@ onMounted(async () => {
   font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .trajectory-trend {
   font-size: 11px;
   font-weight: 600;
   padding: 1px 8px;
   border-radius: 8px;
-  margin-left: 4px;
 }
 .trajectory-trend.up {
   background: #fef2f2;
@@ -337,8 +260,153 @@ onMounted(async () => {
   background: var(--bg-primary);
   color: var(--text-muted);
 }
-.trajectory-svg {
-  width: 100%;
-  height: 60px;
+.detail-actions {
+  display: flex;
+  gap: 8px;
+}
+.btn-primary {
+  padding: 8px 18px;
+  border-radius: 8px;
+  background: #1e40af;
+  color: #fff;
+  font-size: 13px;
+}
+.btn-primary:hover {
+  background: var(--color-accent-strong);
+}
+.btn-ghost {
+  padding: 8px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.btn-ghost:hover {
+  background: var(--bg-card-hover);
+}
+
+.ai-card {
+  background: #f5f3ff;
+  border: 1px solid #ede9fe;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.ai-card-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+.kw-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.kw-tag {
+  font-size: 10px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #ede9fe;
+  color: #6d28d9;
+}
+.sentiment-badge {
+  display: inline-block;
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.sentiment-positive {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+.sentiment-negative {
+  background: #fce4ec;
+  color: #c62828;
+}
+.sentiment-neutral {
+  background: #f5f5f5;
+  color: #616161;
+}
+.ai-text {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.side-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.side-card-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+.side-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.side-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+  cursor: pointer;
+  font-size: 12px;
+}
+.side-row:hover .title {
+  color: var(--color-accent);
+}
+.rank {
+  width: 16px;
+  flex: none;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.rank.cur {
+  color: #dc2626;
+}
+.dot {
+  color: var(--text-muted);
+}
+.title {
+  flex: 1;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.h {
+  color: var(--color-heat);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.loading,
+.not-found {
+  text-align: center;
+  padding: 80px 0;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+@media (max-width: 900px) {
+  .detail-layout {
+    flex-direction: column;
+  }
+  .detail-side {
+    flex: 1 1 auto;
+    width: 100%;
+  }
 }
 </style>

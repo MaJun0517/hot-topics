@@ -1,28 +1,23 @@
 <template>
   <div class="homepage">
-    <!-- 顶部数据概览条 -->
-    <StatsStrip :stats="stats" />
+    <!-- 顶部数据概览条（KPI + 迷你走势） -->
+    <StatsStrip :stats="stats" :sparkline="sparkline" />
 
     <div class="home-layout">
       <!-- 左栏：聚合内容 -->
       <div class="main-col">
-        <!-- 今日跨平台最热 -->
+        <!-- 今日跨平台最热：列表式缩略图信息流 -->
         <section class="home-section">
           <div class="section-head">
             <h3 class="section-title">🔥 今日跨平台最热</h3>
           </div>
-          <ol v-if="hotList.length" class="hot-list">
-            <li v-for="(a, i) in hotList" :key="a.id" class="hot-row" @click="goArticle(a)">
-              <span class="hot-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
-              <span class="hot-title">{{ a.title }}</span>
-              <span class="hot-tag" :style="tagStyle(a.platform)">{{ platformName(a.platform) }}</span>
-              <span class="hot-heat">{{ fmtHeat(a.heat_score) }}</span>
-            </li>
-          </ol>
+          <div v-if="hotList.length" class="feed-list">
+            <FeedCard v-for="a in hotList" :key="a.id" :article="a" />
+          </div>
           <div v-else class="empty">暂无热点数据，运行「一键采集」抓取</div>
         </section>
 
-        <!-- 今日要闻（官方 + 科技两个区块） -->
+        <!-- 今日要闻（官方权威新闻） -->
         <section class="home-section">
           <div class="section-head news-head">
             <h3 class="section-title">📰 今日要闻</h3>
@@ -69,9 +64,31 @@
         </section>
       </div>
 
-      <!-- 右栏：AI 趋势解读（全平台） -->
+      <!-- 右栏：Bento 数据看板 -->
       <div class="side-col">
-        <TrendSidebar :platform="null" />
+        <AiTrendCard :data="trends" />
+        <div class="bento">
+          <div class="bento-big">
+            <DashboardPanel title="热度总趋势" icon="📈">
+              <LineChart :data="heatTrendData" height="150px" />
+            </DashboardPanel>
+          </div>
+          <div class="bento-cell">
+            <DashboardPanel title="情感" icon="💭">
+              <DonutChart :data="sentimentData" height="120px" />
+            </DashboardPanel>
+          </div>
+          <div class="bento-cell">
+            <DashboardPanel title="平台对比" icon="📊">
+              <BarChart :categories="platformCompare.categories" :values="platformCompare.values" height="120px" />
+            </DashboardPanel>
+          </div>
+          <div class="bento-wide">
+            <DashboardPanel title="关键词云" icon="🔑">
+              <WordCloud :words="wordCloudWords" height="120px" />
+            </DashboardPanel>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -81,9 +98,15 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
-import { getPlatforms, getArticles, getNewsDigest } from '../api'
+import { getPlatforms, getArticles, getNewsDigest, getTrends, getHeatHistory } from '../api'
 import StatsStrip from '../components/StatsStrip.vue'
-import TrendSidebar from '../components/TrendSidebar.vue'
+import FeedCard from '../components/FeedCard.vue'
+import DashboardPanel from '../components/DashboardPanel.vue'
+import AiTrendCard from '../components/chat/AiTrendCard.vue'
+import LineChart from '../components/charts/LineChart.vue'
+import DonutChart from '../components/charts/DonutChart.vue'
+import BarChart from '../components/charts/BarChart.vue'
+import WordCloud from '../components/charts/WordCloud.vue'
 
 const router = useRouter()
 
@@ -93,6 +116,10 @@ const globalArticles = ref([])
 const newsDigest = ref({ official: [], tech: [] })
 const totalCount = ref(0)
 const loaded = ref(false)
+const trends = ref(null)
+const heatHistory = ref({ points: [] })
+const addedToday = ref(0)
+const totalHeat = ref(0)
 
 // 今日要闻（官方权威新闻；科技板块已移除，与抖音热榜覆盖重叠）
 const digestBlocks = computed(() => [
@@ -106,13 +133,13 @@ const stats = computed(() => ({
   lastCollected: lastCollectedText(),
   healthy: sources.value.filter(s => !s.last_result?.error).length,
   failing: sources.value.filter(s => !!s.last_result?.error).length,
+  totalHeat: totalHeat.value,
+  addedToday: addedToday.value,
 }))
 
 const hotList = computed(() => globalArticles.value.slice(0, 10))
 
-// 按平台分组（每个平台取前 5），未命中平台展示为空卡
-// 注意：按 platform_slug 分组（platform 字段是 FK id，不能与 p.slug 对上）
-// 只显示 hot 分类平台——news 平台（RSS/兜底）数据在 NewsItem 表，不占热榜网格
+// 按平台分组（每个平台取前 5），只显示 hot 分类平台
 const platformCards = computed(() => {
   const map = {}
   for (const a of globalArticles.value) {
@@ -124,6 +151,31 @@ const platformCards = computed(() => {
     .filter(p => p.category === 'hot')
     .map(p => ({ ...p, items: map[p.slug] || [] }))
 })
+
+// ---- 看板数据 ----
+const sparkline = computed(() =>
+  (heatHistory.value.points || []).map(p => ({ date: p.date.slice(5), value: p.total_heat }))
+)
+const heatTrendData = computed(() =>
+  (heatHistory.value.points || []).map(p => ({ date: p.date.slice(5), value: p.total_heat }))
+)
+const platformCompare = computed(() => {
+  const last = (heatHistory.value.points || []).at(-1)
+  const pf = last?.platforms || {}
+  return { categories: Object.keys(pf), values: Object.values(pf) }
+})
+const sentimentData = computed(() => {
+  const s = trends.value?.sentiment
+  if (!s) return []
+  return [
+    { name: '正面', value: s.positive || 0 },
+    { name: '中性', value: s.neutral || 0 },
+    { name: '负面', value: s.negative || 0 },
+  ]
+})
+const wordCloudWords = computed(() =>
+  (trends.value?.top_keywords || []).map((k, i) => ({ name: k, value: 100 - i * 5 }))
+)
 
 function platformName(slug) {
   return platforms.value.find(p => p.slug === slug)?.name || slug
@@ -161,13 +213,20 @@ onMounted(async () => {
     platforms.value = await getPlatforms()
   } catch { /* 不阻塞 */ }
   try {
-    const [col, arts] = await Promise.all([
+    const [col, arts, tr, hh] = await Promise.all([
       api.get('/collection-status/').then(r => r.data).catch(() => ({ sources: [] })),
       getArticles({ ordering: '-heat_score', page_size: 30 }).catch(() => ({ results: [], count: 0 })),
+      getTrends(null).catch(() => null),
+      getHeatHistory(7).catch(() => ({ points: [] })),
     ])
     sources.value = col.sources || []
     globalArticles.value = arts.results || []
     totalCount.value = arts.count || 0
+    trends.value = tr
+    heatHistory.value = hh
+    const todayStr = new Date().toISOString().slice(0, 10)
+    addedToday.value = globalArticles.value.filter(a => (a.created_at || '').slice(0, 10) === todayStr).length
+    totalHeat.value = globalArticles.value.reduce((s, a) => s + (a.heat_score || 0), 0)
   } finally {
     loaded.value = true
   }
@@ -180,7 +239,7 @@ onMounted(async () => {
 
 <style scoped>
 .homepage {
-  max-width: 1360px;
+  max-width: 1600px;
   margin: 0 auto;
 }
 .home-layout {
@@ -194,7 +253,7 @@ onMounted(async () => {
   min-width: 0;
 }
 .side-col {
-  flex: 0 0 280px;
+  flex: 0 0 320px;
 }
 
 .home-section {
@@ -210,70 +269,12 @@ onMounted(async () => {
   margin: 0;
 }
 
-/* 今日跨平台最热 */
-.hot-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+/* 跨平台最热：列表式缩略图 */
+.feed-list {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-card);
-  overflow: hidden;
   background: var(--bg-card);
-}
-.hot-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-color);
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.hot-row:last-child {
-  border-bottom: none;
-}
-.hot-row:hover {
-  background: var(--bg-card-hover);
-}
-.hot-rank {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
-  background: var(--bg-primary);
-  color: var(--text-muted);
-}
-.hot-rank.top {
-  background: #fef2f2;
-  color: #dc2626;
-}
-.hot-title {
-  flex: 1;
-  color: var(--text-primary);
-  font-size: 14px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hot-tag {
-  flex: none;
-  font-size: 11px;
-  padding: 1px 8px;
-  border-radius: 8px;
-  border: 1px solid;
-}
-.hot-heat {
-  flex: none;
-  width: 64px;
-  text-align: right;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-secondary);
 }
 
 /* 今日要闻 */
@@ -367,7 +368,7 @@ onMounted(async () => {
 /* 各平台热榜 */
 .platform-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 16px;
 }
 .platform-card {
@@ -454,6 +455,20 @@ onMounted(async () => {
   font-size: 14px;
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-card);
+}
+
+/* 右栏 Bento 看板 */
+.bento {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+.bento-big {
+  grid-column: 1 / -1;
+}
+.bento-wide {
+  grid-column: 1 / -1;
 }
 
 @media (max-width: 900px) {

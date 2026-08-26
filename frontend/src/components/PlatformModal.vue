@@ -14,6 +14,7 @@
           <ol v-else-if="items.length" class="pm-list">
             <li v-for="(a, i) in items" :key="a.id" class="pm-row" @click="goArticle(a)">
               <span class="pm-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
+              <span class="pm-badge" :class="{ hot5: a.hot_level >= 5, hot3: a.hot_level >= 3 }">{{ a.hot_level >= 5 ? '爆' : a.hot_level >= 3 ? '热' : '' }}</span>
               <span class="pm-title">{{ a.title }}</span>
               <span class="pm-heat">🔥 {{ fmtHeat(a.heat_score) }}</span>
             </li>
@@ -43,7 +44,7 @@ async function load() {
     const data = await getArticles({
       platform: platform.value.slug,
       ordering: '-heat_score',
-      page_size: 20,
+      page_size: 100,
     })
     items.value = data.results || []
   } catch {
@@ -166,6 +167,25 @@ function goArticle(a) {
 .pm-rank.top {
   background: #fef2f2;
   color: #dc2626;
+}
+.pm-badge {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pm-badge.hot5 {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.pm-badge.hot3 {
+  background: #eff6ff;
+  color: #2563eb;
 }
 .pm-title {
   flex: 1;

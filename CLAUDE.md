@@ -36,9 +36,10 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 .venv\Scripts\python.exe manage.py news_digest [--push]               # 重跑要闻精筛（不重采），--push 推飞书
 .venv\Scripts\python.exe manage.py login_session <slug>               # Playwright 有头登录一次，存 sessions/<slug>.json
 .venv\Scripts\python.exe manage.py analyze_hot [--all] [--platform slug]  # AI 分析（--all 含 LLM）
+.venv\Scripts\python.exe manage.py cleanup_hot [--days 7] [--dry-run]   # 清理旧热点（超保留窗口未刷新删除，HeatSnapshot 级联）
 .venv\Scripts\python.exe manage.py seed_platforms                      # 初始化平台（幂等）
 .venv\Scripts\python.exe manage.py seed_sources                        # 初始化默认源（幂等）
-.venv\Scripts\python.exe manage.py test myapp.tests                    # 167 个测试全部通过
+.venv\Scripts\python.exe manage.py test myapp.tests                    # 176 个测试全部通过
 .venv\Scripts\python.exe -X utf8 manage.py shell                       # -X utf8 防 GBK 报错
 ```
 

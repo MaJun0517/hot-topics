@@ -60,7 +60,7 @@
               :class="{ active: route.name === 'home' }"
               @click="router.push('/')"
             >
-              🔥 资讯总览
+              🔥 总览
             </button>
             <PlatformTabs
               :platforms="hotPlatforms"
@@ -134,7 +134,7 @@ function toggleSidebarCollapsed() {
 }
 
 const TITLES = {
-  home: '资讯总览',
+  home: '总览',
   platform: '平台热榜',
   news: '今日要闻',
   'article-detail': '热点详情',

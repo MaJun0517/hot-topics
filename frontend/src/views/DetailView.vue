@@ -5,7 +5,7 @@
     <template v-else-if="article">
       <!-- 左主栏：阅读 -->
       <div class="detail-main">
-        <router-link to="/" class="back-link">← 返回资讯总览</router-link>
+        <router-link to="/" class="back-link">← 返回总览</router-link>
 
         <div class="detail-header">
           <span class="platform-badge" :style="{ background: article.platform_color }">

@@ -24,10 +24,10 @@ defineEmits(['select'])
 
 function tabStyle(p, isActive, compact) {
   if (compact) {
-    // 顶栏分段控件：无边框，选中为白底浮起 + accent 蓝文字
+    // 顶栏按钮：各平台品牌色区分；选中填充平台色，未选中描边+文字
     return isActive
-      ? { background: 'var(--bg-card)', color: 'var(--color-accent)' }
-      : {}
+      ? { background: p.color, color: '#fff', borderColor: p.color }
+      : { borderColor: p.color + '40', color: p.color }
   }
   if (isActive) {
     return { background: p.color, color: '#fff', borderColor: p.color }
@@ -98,26 +98,20 @@ function tabStyle(p, isActive, compact) {
   padding: 5px 14px;
   font-size: 13px;
   font-weight: 500;
-  border: none;
+  border-radius: 18px;
+  border-width: 1.5px;
   gap: 5px;
-  background: transparent;
-  color: var(--text-secondary);
 }
 .platform-tabs.compact .tab-icon {
   font-size: 15px;
 }
-/* 顶栏分段控件：悬浮浅底、不上移（避免被轨道容器切割） */
+/* 顶栏悬浮不上移，避免被顶部容器切割 */
 .platform-tabs.compact .tab:hover {
   transform: none;
-  background: var(--bg-card-hover);
-  color: var(--text-primary);
-  opacity: 1;
+  opacity: 0.9;
 }
-/* 选中：白底浮起 + accent 文字，无投影 */
+/* 选中无投影（保持轻量） */
 .platform-tabs.compact .tab.active {
   box-shadow: none;
-  background: var(--bg-card);
-  color: var(--color-accent);
-  font-weight: 600;
 }
 </style>

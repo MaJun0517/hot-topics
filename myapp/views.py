@@ -9,7 +9,7 @@ from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets, filters, status, permissions
 from rest_framework.authtoken.models import Token
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -193,6 +193,13 @@ class ArticleViewSet(viewsets.ReadOnlyModelViewSet):
         if self.action == 'list':
             return HotArticleListSerializer
         return HotArticleDetailSerializer
+
+    @action(detail=True, methods=['get'])
+    def related(self, request, pk=None):
+        """相关推荐：关键词交集 + 同平台 + 热度档（services/related.py）。"""
+        from myapp.services.related import get_related_articles
+        results = get_related_articles(self.get_object(), top_n=8)
+        return Response({'results': HotArticleListSerializer(results, many=True).data})
 
 
 # --------- News（资讯流）API ----------

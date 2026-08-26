@@ -19,11 +19,11 @@
           </div>
           <div v-else class="platform-grid">
             <div v-for="p in platformCards" :key="p.slug" class="platform-card">
-              <router-link :to="`/platform/${p.slug}`" class="pc-head">
+              <button class="pc-head" @click="openPlatform(p)">
                 <span class="pc-icon">{{ p.icon }}</span>
                 <span class="pc-name">{{ p.name }}</span>
                 <span class="pc-more">›</span>
-              </router-link>
+              </button>
               <ol v-if="p.items.length" class="pc-list">
                 <li v-for="(a, i) in p.items" :key="a.id" class="pc-row" @click="goArticle(a)">
                   <span class="pc-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
@@ -80,10 +80,12 @@ import { useRouter } from 'vue-router'
 import api from '../api'
 import { getPlatforms, getArticles, getNewsDigest, getTrends } from '../api'
 import { getHomeCache, setHomeCache } from '../utils/homeCache'
+import { usePlatformModal } from '../stores/platformModal'
 import StatsStrip from '../components/StatsStrip.vue'
 import AiTrendCard from '../components/chat/AiTrendCard.vue'
 
 const router = useRouter()
+const platformModal = usePlatformModal()
 
 const platforms = ref([])
 const sources = ref([])
@@ -159,6 +161,9 @@ function lastCollectedText() {
 }
 function goArticle(a) {
   router.push(`/article/${a.id}`)
+}
+function openPlatform(p) {
+  platformModal.open(p)
 }
 
 function applyHomeData(data) {
@@ -358,9 +363,10 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   padding: 12px 14px;
   border-bottom: 1px solid var(--border-color);
-  text-decoration: none;
+  text-align: left;
 }
 .pc-head:hover {
   background: var(--bg-card-hover);

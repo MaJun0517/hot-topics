@@ -7,11 +7,6 @@ const routes = [
     component: () => import('../views/HomeView.vue'),
   },
   {
-    path: '/platform/:slug',
-    name: 'platform',
-    component: () => import('../views/PlatformView.vue'),
-  },
-  {
     path: '/article/:id',
     name: 'article-detail',
     component: () => import('../views/DetailView.vue'),

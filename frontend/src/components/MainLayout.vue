@@ -89,6 +89,7 @@
 
     <LoginModal :visible="showLogin" @close="showLogin = false" @switch="onSwitch" />
     <RegisterModal :visible="showRegister" @close="showRegister = false" @switch="onSwitch" />
+    <PlatformModal />
     <SettingsModal
       :visible="showSettings"
       :theme="theme"
@@ -106,11 +107,13 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Home, Newspaper, Bot, Download, BarChart2, Settings } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
+import { usePlatformModal } from '../stores/platformModal'
 import { refreshData, getPlatforms } from '../api'
 import { toggleTheme, getTheme } from '../utils/theme'
 import LoginModal from './LoginModal.vue'
 import RegisterModal from './RegisterModal.vue'
 import SettingsModal from './SettingsModal.vue'
+import PlatformModal from './PlatformModal.vue'
 import PlatformTabs from './PlatformTabs.vue'
 
 const route = useRoute()
@@ -124,6 +127,7 @@ const theme = ref(getTheme())
 const showSettings = ref(false)
 const platforms = ref([])
 const collecting = ref(false)
+const platformModal = usePlatformModal()
 
 // 侧栏收起（桌面端），持久化
 const SIDEBAR_KEY = 'hot-topics-sidebar'
@@ -182,7 +186,8 @@ onMounted(async () => {
   } catch (_) { /* 平台加载失败不阻塞 */ }
 })
 function onPlatformSelect(slug) {
-  router.push(`/platform/${slug}`)
+  const p = hotPlatforms.value.find(x => x.slug === slug)
+  if (p) platformModal.open(p)
 }
 
 // ---- 一键采集 / 刷新 ----

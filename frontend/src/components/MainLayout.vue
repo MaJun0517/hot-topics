@@ -343,9 +343,8 @@ async function handleLogout() {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 12px 24px;
+  padding: 6px 24px;
   background: var(--bg-header);
-  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-color);
 }
 .hamburger {

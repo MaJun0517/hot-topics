@@ -343,7 +343,7 @@ async function handleLogout() {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 6px 24px;
+  padding: 10px 24px;
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-color);
 }

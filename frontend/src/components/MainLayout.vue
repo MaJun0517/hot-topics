@@ -374,6 +374,8 @@ async function handleLogout() {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  /* overflow-x:auto 会推导出 overflow-y:auto，纵向内边距防止圆角 pill 顶部被裁 */
+  padding: 2px 0;
   overflow-x: auto;
   scrollbar-width: none;
 }

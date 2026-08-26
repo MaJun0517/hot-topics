@@ -6,25 +6,34 @@
     <div class="home-layout">
       <!-- 左栏：聚合内容 -->
       <div class="main-col">
-        <!-- 今日跨平台最热：列表式缩略图信息流 -->
+        <!-- 各平台热榜（主内容，2×2 大卡） -->
         <section class="home-section">
           <div class="section-head">
-            <h3 class="section-title">🔥 今日跨平台最热</h3>
+            <h3 class="section-title">🔥 各平台热榜</h3>
           </div>
-          <div v-if="!loaded" class="feed-list">
-            <div v-for="i in 6" :key="i" class="sk-feed">
-              <div class="skeleton sk-thumb"></div>
-              <div class="sk-feed-body">
-                <div class="skeleton sk-line" style="width:75%"></div>
-                <div class="skeleton sk-line" style="width:100%"></div>
-                <div class="skeleton sk-line" style="width:45%"></div>
-              </div>
+          <div v-if="!loaded" class="platform-grid">
+            <div v-for="i in 4" :key="i" class="sk-card">
+              <div class="skeleton sk-card-head"></div>
+              <div v-for="j in 8" :key="j" class="skeleton sk-card-row"></div>
             </div>
           </div>
-          <div v-else-if="hotList.length" class="feed-list">
-            <FeedCard v-for="a in hotList" :key="a.id" :article="a" />
+          <div v-else class="platform-grid">
+            <div v-for="p in platformCards" :key="p.slug" class="platform-card">
+              <router-link :to="`/platform/${p.slug}`" class="pc-head">
+                <span class="pc-icon">{{ p.icon }}</span>
+                <span class="pc-name">{{ p.name }}</span>
+                <span class="pc-more">›</span>
+              </router-link>
+              <ol v-if="p.items.length" class="pc-list">
+                <li v-for="(a, i) in p.items" :key="a.id" class="pc-row" @click="goArticle(a)">
+                  <span class="pc-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
+                  <span class="pc-title">{{ a.title }}</span>
+                  <span class="pc-heat">{{ fmtHeat(a.heat_score) }}</span>
+                </li>
+              </ol>
+              <div v-else class="pc-empty">暂无数据</div>
+            </div>
           </div>
-          <div v-else class="empty">暂无热点数据，运行「一键采集」抓取</div>
         </section>
 
         <!-- 今日要闻（官方权威新闻） -->
@@ -55,36 +64,6 @@
           </div>
           <div v-else class="empty">暂无资讯，运行「一键采集」后这里会出现每日要闻</div>
         </section>
-
-        <!-- 各平台热榜 -->
-        <section class="home-section">
-          <div class="section-head">
-            <h3 class="section-title">📊 各平台热榜</h3>
-          </div>
-          <div v-if="!loaded" class="platform-grid">
-            <div v-for="i in 4" :key="i" class="sk-card">
-              <div class="skeleton sk-card-head"></div>
-              <div v-for="j in 4" :key="j" class="skeleton sk-card-row"></div>
-            </div>
-          </div>
-          <div v-else class="platform-grid">
-            <div v-for="p in platformCards" :key="p.slug" class="platform-card">
-              <router-link :to="`/platform/${p.slug}`" class="pc-head">
-                <span class="pc-icon">{{ p.icon }}</span>
-                <span class="pc-name">{{ p.name }}</span>
-                <span class="pc-more">›</span>
-              </router-link>
-              <ol v-if="p.items.length" class="pc-list">
-                <li v-for="(a, i) in p.items" :key="a.id" class="pc-row" @click="goArticle(a)">
-                  <span class="pc-rank">{{ i + 1 }}</span>
-                  <span class="pc-title">{{ a.title }}</span>
-                  <span class="pc-heat">{{ fmtHeat(a.heat_score) }}</span>
-                </li>
-              </ol>
-              <div v-else class="pc-empty">暂无数据</div>
-            </div>
-          </div>
-        </section>
       </div>
 
       <!-- 右栏：AI 分析 -->
@@ -102,7 +81,6 @@ import api from '../api'
 import { getPlatforms, getArticles, getNewsDigest, getTrends } from '../api'
 import { getHomeCache, setHomeCache } from '../utils/homeCache'
 import StatsStrip from '../components/StatsStrip.vue'
-import FeedCard from '../components/FeedCard.vue'
 import AiTrendCard from '../components/chat/AiTrendCard.vue'
 
 const router = useRouter()
@@ -147,29 +125,19 @@ const stats = computed(() => ({
   addedToday: addedToday.value,
 }))
 
-const hotList = computed(() => globalArticles.value.slice(0, 6))
-
-// 按平台分组（每个平台取前 5），只显示 hot 分类平台
+// 按平台分组（每个平台取前 8），只显示 hot 分类平台
 const platformCards = computed(() => {
   const map = {}
   for (const a of globalArticles.value) {
     const slug = a.platform_slug || a.platform
     if (!map[slug]) map[slug] = []
-    if (map[slug].length < 5) map[slug].push(a)
+    if (map[slug].length < 8) map[slug].push(a)
   }
   return platforms.value
     .filter(p => p.category === 'hot')
     .map(p => ({ ...p, items: map[p.slug] || [] }))
 })
 
-function platformName(slug) {
-  return platforms.value.find(p => p.slug === slug)?.name || slug
-}
-function tagStyle(slug) {
-  const p = platforms.value.find(x => x.slug === slug)
-  if (!p?.color) return {}
-  return { borderColor: p.color + '40', color: p.color }
-}
 function fmtHeat(h) {
   if (h == null) return '—'
   if (h >= 10000) return (h / 10000).toFixed(1) + '万'
@@ -206,24 +174,33 @@ function applyHomeData(data) {
 }
 
 async function fetchHomeData() {
-  const [plat, col, arts, tr] = await Promise.all([
+  const [plat, col, tr, countRes] = await Promise.all([
     getPlatforms().catch(() => []),
     api.get('/collection-status/').then(r => r.data).catch(() => ({ sources: [] })),
-    getArticles({ ordering: '-heat_score', page_size: 30 }).catch(() => ({ results: [], count: 0 })),
     getTrends(null).catch(() => null),
+    getArticles({ ordering: '-heat_score', page_size: 1 }).catch(() => ({ count: 0 })),
   ])
-  const articles = arts.results || []
+  // 每平台单独取 Top8，避免被高热度平台霸榜导致其它平台卡稀疏
+  const hotPlatforms = (plat || []).filter(p => p.category === 'hot')
+  const perPlatform = await Promise.all(
+    hotPlatforms.map(p =>
+      getArticles({ platform: p.slug, page_size: 8 })
+        .then(r => r.results || [])
+        .catch(() => [])
+    )
+  )
+  const globalArticles = perPlatform.flat()
   const todayStr = new Date().toISOString().slice(0, 10)
   const d = (await getNewsDigest().catch(() => null)) || {}
   return {
     platforms: plat,
     sources: col.sources || [],
-    globalArticles: articles,
-    totalCount: arts.count || 0,
+    globalArticles,
+    totalCount: countRes.count || 0,
     trends: tr,
     newsDigest: { official: d.official || [], tech: d.tech || [] },
-    addedToday: articles.filter(a => (a.created_at || '').slice(0, 10) === todayStr).length,
-    totalHeat: articles.reduce((s, a) => s + (a.heat_score || 0), 0),
+    addedToday: globalArticles.filter(a => (a.created_at || '').slice(0, 10) === todayStr).length,
+    totalHeat: globalArticles.reduce((s, a) => s + (a.heat_score || 0), 0),
   }
 }
 
@@ -269,14 +246,6 @@ onMounted(async () => {
   font-weight: 700;
   color: var(--text-primary);
   margin: 0;
-}
-
-/* 跨平台最热：列表式缩略图 */
-.feed-list {
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  background: var(--bg-card);
-  overflow: hidden;
 }
 
 /* 今日要闻 */
@@ -368,10 +337,10 @@ onMounted(async () => {
   color: var(--text-secondary);
 }
 
-/* 各平台热榜 */
+/* 各平台热榜（主内容 2×2 大卡） */
 .platform-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(2, 1fr);
   gap: 16px;
 }
 .platform-card {
@@ -427,11 +396,14 @@ onMounted(async () => {
 }
 .pc-rank {
   flex: none;
-  width: 16px;
+  width: 18px;
   font-size: 12px;
   font-weight: 700;
   color: var(--text-muted);
   text-align: center;
+}
+.pc-rank.top {
+  color: #dc2626;
 }
 .pc-title {
   flex: 1;
@@ -462,26 +434,6 @@ onMounted(async () => {
 }
 
 /* 骨架屏（加载占位，尺寸对齐真实内容避免跳变） */
-.sk-feed {
-  display: flex;
-  gap: 12px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-color);
-}
-.sk-thumb {
-  flex: none;
-  width: 88px;
-  height: 64px;
-  border-radius: 6px;
-}
-.sk-feed-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 2px;
-}
 .sk-line {
   height: 12px;
 }
@@ -531,6 +483,9 @@ onMounted(async () => {
   .side-col {
     flex: 1 1 auto;
     width: 100%;
+  }
+  .platform-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

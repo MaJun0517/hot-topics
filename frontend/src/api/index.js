@@ -92,4 +92,12 @@ export function getTrends(platform = null) {
   return api.get('/trends/', { params }).then(r => r.data)
 }
 
+export function getRelated(id) {
+  return api.get(`/articles/${id}/related/`).then(r => r.data)
+}
+
+export function getHeatHistory(days = 7) {
+  return api.get('/heat-history/', { params: { days } }).then(r => r.data)
+}
+
 export default api

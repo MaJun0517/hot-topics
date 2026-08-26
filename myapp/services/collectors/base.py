@@ -11,6 +11,7 @@ import random
 from dataclasses import dataclass
 from datetime import datetime
 
+import httpx
 from django.conf import settings
 
 
@@ -22,6 +23,31 @@ class CollectedItem:
     content: str = ''
     hot_level: int = 0
     published_at: datetime | None = None
+    cover_image: str | None = None
+
+
+# ---- og:image 尽力抓取 ----
+
+_OG_IMAGE_RE = re.compile(
+    r'<meta[^>]+(?:property|name)=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
+    re.IGNORECASE,
+)
+
+
+def fetch_og_image(url: str, timeout: float = 2.5) -> str | None:
+    """尽力而为抓取页面的 og:image；任何失败返回 None，绝不上抛。"""
+    try:
+        resp = httpx.get(
+            url, timeout=timeout, follow_redirects=True,
+            headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'},
+        )
+        resp.raise_for_status()
+        if 'text/html' not in resp.headers.get('content-type', ''):
+            return None
+        m = _OG_IMAGE_RE.search(resp.text)
+        return m.group(1) if m else None
+    except Exception:
+        return None
 
 
 # ---- 通用解析工具 ----

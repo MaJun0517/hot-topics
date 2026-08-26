@@ -92,10 +92,6 @@ Django 6 / DRF / PostgreSQL 18
 | 文档 | 内容 |
 |------|------|
 | [CLAUDE.md](CLAUDE.md) | 项目关键事实与常用命令（改代码前必读） |
-| [docs/architecture.md](docs/architecture.md) | 架构详解 + 数据模型 + 数据流 |
-| [docs/development.md](docs/development.md) | 开发指南：环境、命令、测试、前端交互 |
-| [docs/data-collection.md](docs/data-collection.md) | 抓取机制、数据源、各采集器注意事项 |
-| [docs/feishu-integration.md](docs/feishu-integration.md) | 飞书推送（含 lark-cli 的坑） |
 | [docs/api-reference.md](docs/api-reference.md) | API 端点、trends 结构、AI 工作台端点 |
 | [docs/fix-history.md](docs/fix-history.md) | 已知问题 & 修复记录 |
 

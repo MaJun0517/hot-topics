@@ -58,11 +58,6 @@ curl -N -H "Authorization: Token <token>" -H "Content-Type: application/json" \
 
 | 文档 | 内容 |
 |------|------|
-| [docs/architecture.md](docs/architecture.md) | 架构详解 + 数据模型 + 数据流（含 AI 工作台） |
-| [docs/development.md](docs/development.md) | 开发指南：环境、命令、测试、前端交互行为 |
-| [docs/data-collection.md](docs/data-collection.md) | 抓取机制、数据源、各平台采集器注意事项 |
-| [docs/ai-analysis.md](docs/ai-analysis.md) | AI 分析（jieba 关键词 / 情感 / LLM 摘要） |
-| [docs/feishu-integration.md](docs/feishu-integration.md) | 飞书推送（含 lark-cli 的坑与路径解析） |
 | [docs/api-reference.md](docs/api-reference.md) | API 端点、trends 结构、AI 工作台端点、前端超时 |
 | [docs/fix-history.md](docs/fix-history.md) | 已知问题 & 修复记录 |
 
@@ -74,4 +69,3 @@ curl -N -H "Authorization: Token <token>" -H "Content-Type: application/json" \
 - 飞书 Markdown 转 post 格式，不支持表格
 - AI 工作台会话持久化用 LangGraph checkpoint-postgres（`checkpoints` 等表自建，不入 migration）
 - Windows 编码：用 `.venv\Scripts\python.exe -X utf8`；batch 文件必须 CRLF
-- 常用命令与测试详参 [docs/development.md](docs/development.md)

@@ -57,9 +57,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
+  display: block;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  background: var(--bg-card);
+  overflow: hidden;
 }
 .empty {
   text-align: center;

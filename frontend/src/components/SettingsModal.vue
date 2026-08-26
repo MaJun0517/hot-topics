@@ -22,7 +22,7 @@
           </div>
           <div class="row">
             <span class="label">关于</span>
-            <span class="value">每日热点平台 · 多平台聚合 + AI 分析</span>
+            <span class="value">热点资讯平台 · 多平台聚合 + AI 分析</span>
           </div>
         </div>
 

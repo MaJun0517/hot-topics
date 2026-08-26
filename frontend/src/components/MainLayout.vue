@@ -158,7 +158,7 @@ const pageTitle = computed(() => {
     const p = platforms.value.find(x => x.slug === route.params.slug)
     return p ? `${p.name} 热榜` : '平台热榜'
   }
-  return TITLES[route.name] || '每日热点'
+  return TITLES[route.name] || '热点资讯'
 })
 
 function onToggleTheme() {

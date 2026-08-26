@@ -18,6 +18,7 @@
   --color-accent-strong: #1d4ed8; /* 深蓝（hover / 激活） */
   --color-cyan: #06b6d4;          /* 青色点缀 */
   --color-ai: #7c3aed;            /* AI 点缀（紫） */
+  --color-heat: #d97706;          /* 琥珀强调（热度/上升/新增高亮） */
 
   --shadow-card: 0 1px 4px rgba(37, 99, 235, 0.06);
   --shadow-card-hover: 0 4px 16px rgba(37, 99, 235, 0.12);
@@ -72,6 +73,7 @@
   --color-accent-strong: #3a63e0;
   --color-cyan: #22b8d4;
   --color-ai: #a78bfa;
+  --color-heat: #fbbf24;
 
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.4);
   --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.5);

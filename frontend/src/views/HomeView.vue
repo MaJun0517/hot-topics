@@ -12,7 +12,7 @@
             <h3 class="section-title">🔥 今日跨平台最热</h3>
           </div>
           <div v-if="!loaded" class="feed-list">
-            <div v-for="i in 5" :key="i" class="sk-feed">
+            <div v-for="i in 10" :key="i" class="sk-feed">
               <div class="skeleton sk-thumb"></div>
               <div class="sk-feed-body">
                 <div class="skeleton sk-line" style="width:75%"></div>
@@ -34,7 +34,7 @@
             <router-link to="/news" class="section-more">全部 ›</router-link>
           </div>
           <div v-if="!loaded" class="news-list">
-            <div v-for="i in 4" :key="i" class="sk-news">
+            <div v-for="i in 5" :key="i" class="sk-news">
               <div class="skeleton sk-badge"></div>
               <div class="skeleton sk-line" style="width:58%"></div>
               <div class="skeleton sk-src"></div>
@@ -122,6 +122,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
 import { getPlatforms, getArticles, getNewsDigest, getTrends, getHeatHistory } from '../api'
+import { getHomeCache, setHomeCache } from '../utils/homeCache'
 import StatsStrip from '../components/StatsStrip.vue'
 import FeedCard from '../components/FeedCard.vue'
 import DashboardPanel from '../components/DashboardPanel.vue'
@@ -143,6 +144,21 @@ const trends = ref(null)
 const heatHistory = ref({ points: [] })
 const addedToday = ref(0)
 const totalHeat = ref(0)
+
+// 缓存命中：setup 期同步初始化，首帧即内容（不闪骨架/空态）
+const cached = getHomeCache()
+if (cached) {
+  platforms.value = cached.platforms
+  sources.value = cached.sources
+  globalArticles.value = cached.globalArticles
+  totalCount.value = cached.totalCount
+  trends.value = cached.trends
+  heatHistory.value = cached.heatHistory
+  newsDigest.value = cached.newsDigest
+  addedToday.value = cached.addedToday
+  totalHeat.value = cached.totalHeat
+  loaded.value = true
+}
 
 // 今日要闻（官方权威新闻；科技板块已移除，与抖音热榜覆盖重叠）
 const digestBlocks = computed(() => [
@@ -231,32 +247,52 @@ function goArticle(a) {
   router.push(`/article/${a.id}`)
 }
 
+function applyHomeData(data) {
+  platforms.value = data.platforms
+  sources.value = data.sources
+  globalArticles.value = data.globalArticles
+  totalCount.value = data.totalCount
+  trends.value = data.trends
+  heatHistory.value = data.heatHistory
+  newsDigest.value = data.newsDigest
+  addedToday.value = data.addedToday
+  totalHeat.value = data.totalHeat
+  loaded.value = true
+}
+
+async function fetchHomeData() {
+  const [plat, col, arts, tr, hh] = await Promise.all([
+    getPlatforms().catch(() => []),
+    api.get('/collection-status/').then(r => r.data).catch(() => ({ sources: [] })),
+    getArticles({ ordering: '-heat_score', page_size: 30 }).catch(() => ({ results: [], count: 0 })),
+    getTrends(null).catch(() => null),
+    getHeatHistory(7).catch(() => ({ points: [] })),
+  ])
+  const articles = arts.results || []
+  const todayStr = new Date().toISOString().slice(0, 10)
+  const d = (await getNewsDigest().catch(() => null)) || {}
+  return {
+    platforms: plat,
+    sources: col.sources || [],
+    globalArticles: articles,
+    totalCount: arts.count || 0,
+    trends: tr,
+    heatHistory: hh,
+    newsDigest: { official: d.official || [], tech: d.tech || [] },
+    addedToday: articles.filter(a => (a.created_at || '').slice(0, 10) === todayStr).length,
+    totalHeat: articles.reduce((s, a) => s + (a.heat_score || 0), 0),
+  }
+}
+
 onMounted(async () => {
+  if (loaded.value) return  // 缓存命中，setup 已填充
   try {
-    platforms.value = await getPlatforms()
-  } catch { /* 不阻塞 */ }
-  try {
-    const [col, arts, tr, hh] = await Promise.all([
-      api.get('/collection-status/').then(r => r.data).catch(() => ({ sources: [] })),
-      getArticles({ ordering: '-heat_score', page_size: 30 }).catch(() => ({ results: [], count: 0 })),
-      getTrends(null).catch(() => null),
-      getHeatHistory(7).catch(() => ({ points: [] })),
-    ])
-    sources.value = col.sources || []
-    globalArticles.value = arts.results || []
-    totalCount.value = arts.count || 0
-    trends.value = tr
-    heatHistory.value = hh
-    const todayStr = new Date().toISOString().slice(0, 10)
-    addedToday.value = globalArticles.value.filter(a => (a.created_at || '').slice(0, 10) === todayStr).length
-    totalHeat.value = globalArticles.value.reduce((s, a) => s + (a.heat_score || 0), 0)
-  } finally {
+    const data = await fetchHomeData()
+    setHomeCache(data)
+    applyHomeData(data)
+  } catch {
     loaded.value = true
   }
-  try {
-    const d = (await getNewsDigest()) || {}
-    newsDigest.value = { official: d.official || [], tech: d.tech || [] }
-  } catch { /* 要闻为空不阻塞 */ }
 })
 </script>
 
@@ -338,6 +374,7 @@ onMounted(async () => {
   padding: 10px 16px;
   border-bottom: 1px solid var(--border-color);
   transition: background 0.15s;
+  animation: feedIn 0.25s ease;
 }
 .news-row:last-child {
   border-bottom: none;
@@ -400,6 +437,7 @@ onMounted(async () => {
   background: var(--bg-card);
   overflow: hidden;
   transition: box-shadow 0.2s;
+  animation: feedIn 0.25s ease;
 }
 .platform-card:hover {
   box-shadow: var(--shadow-card-hover);

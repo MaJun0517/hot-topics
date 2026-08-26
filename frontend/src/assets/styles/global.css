@@ -89,3 +89,16 @@ img {
     animation: none;
   }
 }
+
+/* ---- 内容行淡入（骨架→内容顶替时平滑，起始 opacity 0.5 避免空白帧）---- */
+@keyframes feedIn {
+  from { opacity: 0.5; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feed-row,
+  .news-row,
+  .platform-card {
+    animation: none !important;
+  }
+}

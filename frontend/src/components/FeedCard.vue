@@ -58,6 +58,7 @@ function go() {
   border-bottom: 1px solid var(--border-color);
   cursor: pointer;
   transition: background 0.2s ease, transform 0.2s ease;
+  animation: feedIn 0.25s ease;
 }
 .feed-row:hover {
   background: var(--bg-card-hover);

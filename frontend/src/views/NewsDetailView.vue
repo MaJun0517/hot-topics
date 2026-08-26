@@ -24,11 +24,6 @@
           </div>
         </header>
 
-        <div v-if="item.ai_summary" class="ai-summary">
-          <span class="ai-tag">🤖 AI 摘要</span>
-          <p>{{ item.ai_summary }}</p>
-        </div>
-
         <!-- 正文：RSS 官方源 HTML 内容（可信源，v-html 渲染） -->
         <div class="article-content" v-html="item.content"></div>
       </article>
@@ -143,26 +138,6 @@ onMounted(async () => {
 }
 .origin-link {
   color: var(--color-accent);
-}
-.ai-summary {
-  background: #f5f3ff;
-  border: 1px solid #ede9fe;
-  border-radius: 10px;
-  padding: 14px 16px;
-  margin-bottom: 20px;
-}
-.ai-tag {
-  font-size: 11px;
-  font-weight: 700;
-  color: #6d28d9;
-  display: block;
-  margin-bottom: 6px;
-}
-.ai-summary p {
-  font-size: 13.5px;
-  line-height: 1.75;
-  color: var(--text-secondary);
-  margin: 0;
 }
 /* 正文 HTML 排版 */
 .article-content {

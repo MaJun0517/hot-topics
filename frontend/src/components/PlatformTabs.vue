@@ -108,4 +108,8 @@ function tabStyle(p, isActive, compact) {
 .platform-tabs.compact .tab.active {
   box-shadow: none;
 }
+/* 顶栏里悬浮不上移（translateY(-1px) 会被顶部 overflow-y:auto 容器切割） */
+.platform-tabs.compact .tab:hover {
+  transform: none;
+}
 </style>

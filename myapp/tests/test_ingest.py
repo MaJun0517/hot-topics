@@ -1,7 +1,7 @@
 """编排层入库逻辑测试（upsert + 下榜删除，保留 id 与 AI 分析）"""
 from django.test import TestCase
 from myapp.models import HeatSnapshot, Platform, HotArticle
-from myapp.services.collectors.base import CollectedItem, fetch_og_image
+from myapp.services.collectors.base import CollectedItem
 from myapp.services import ingest
 
 
@@ -127,21 +127,3 @@ class CrossInsightPlacementTest(TestCase):
         # p1 的唯一一篇应是平台摘要载体，而非跨平台洞察载体
         only.refresh_from_db()
         self.assertEqual(only.ai_summary_type, 'platform')
-
-
-class OgImageTests(TestCase):
-    def setUp(self):
-        self.plat = Platform.objects.create(
-            name='测试', slug='testplat', category='hot', color='#000000',
-            icon='T', display_type='ranked', sort_order=1, is_active=True,
-        )
-
-    def test_save_items_persists_item_cover_image(self):
-        item = CollectedItem(title='x', url='http://a.example/1',
-                             heat_score=1, content='c', cover_image='http://a.example/img.jpg')
-        ingest.save_items([item], self.plat)
-        art = HotArticle.objects.get(source_url='http://a.example/1')
-        self.assertEqual(art.cover_image, 'http://a.example/img.jpg')
-
-    def test_fetch_og_image_returns_none_on_failure(self):
-        self.assertIsNone(fetch_og_image('http://127.0.0.1:9/nope'))

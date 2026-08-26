@@ -23,7 +23,7 @@ from myapp.services.ai import (
     llm_enabled,
 )
 from myapp.services.collectors import run_source
-from myapp.services.collectors.base import CollectedItem, fetch_og_image
+from myapp.services.collectors.base import CollectedItem
 
 # 文章级分析范围：每平台取热度 Top10
 PLATFORM_TOP_N = 10
@@ -65,20 +65,12 @@ def save_items(items: list[CollectedItem], platform: Platform) -> tuple[int, int
             'hot_level': item.hot_level,
             'published_at': item.published_at or now,
         }
-        if item.cover_image:
-            defaults['cover_image'] = item.cover_image
         obj, was_created = HotArticle.objects.update_or_create(
             platform=platform, source_url=url, defaults=defaults,
         )
         if was_created:
             obj.first_seen_at = now
-            fields = ['first_seen_at']
-            if not obj.cover_image:
-                img = fetch_og_image(url)   # 仅新建文章尽力抓取，失败返回 None
-                if img:
-                    obj.cover_image = img
-                    fields.append('cover_image')
-            obj.save(update_fields=fields)
+            obj.save(update_fields=['first_seen_at'])
             created += 1
         else:
             updated += 1

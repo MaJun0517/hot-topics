@@ -1,5 +1,37 @@
 # 已知问题 & 修复记录
 
+## 2026-08-26 新闻模块改热榜方式：来源卡片 + 弹窗
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 新闻页（`/news` 要闻 + 资讯流）与热榜展示割裂 | 用户要求新闻也走热榜交互 | **删 `/news` 列表页**（NewsView.vue 删除、导航项移除），首页改**按来源分卡片**（央视/凤凰/联合早报/财新，每源 Top5，`-published_at`）；点卡片开 **NewsModal**（`stores/newsModal.js`，仿 PlatformModal，Top50，点击条目 `router.push('/news/:id')` 进详情页）；**保留 `/news/:id` 详情页**（返回链接改「返回首页」） |
+| 之前统一信息流的要闻/普通区分被否 | "他们不都是新闻吗" | 全部统一行样式，纯时间排序 |
+
+## 2026-08-26 新闻页重设计：统一信息流（已废弃，见上一条）
+
+## 2026-08-26 抖音置顶 banner 处理
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 抖音第 51 条是置顶 banner（无热度），被当普通热榜条目存成 heat=0 排最后 | `word_list` 里 `word_type=14` 的置顶项没有 `hot_value`；playwright intercept 路径 `parse_item_list` 以 heat=0 收进来 | **保留置顶项并排到队首**：新增 `HotArticle.is_pinned`（迁移 0010/0012），`parse_item_list` 按 `params.pinned_key/pinned_value` 检测（douyin: `word_type=14`），`save_items` 持久化；视图/模型排序 `['-is_pinned','-heat_score',...]`（置顶项队首，其余热度排序不变）；序列化暴露 `is_pinned`；前端 HomeView 卡片 / PlatformModal 显示「置顶」徽章（heat 0 显示「—」） |
+| （先前误判）crawl4ai 渲染 50 条 vs playwright 51 条 | 不是 crawl4ai 漏渲染，是置顶 banner 无热度行被 `parse_douyin_hotlist` 自然跳过 | 两条路径语义一致：置顶项在 crawl4ai 路径天然被跳过，playwright 路径靠 `is_pinned` 标记保留并置顶 |
+
+## 2026-08-26 采集兜底：firecrawl 欠费 → crawl4ai 顶替
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| firecrawl 欠费 | 百度链 `crawl4ai→firecrawl→anysearch`、抖音链 `playwright→firecrawl` 的云兜底失效（firecrawl 只在主后端失败时才被调用，正常采集不受影响） | 从热榜链移除 firecrawl：百度 `['crawl4ai','anysearch']`；抖音 `['playwright','crawl4ai']`（自托管渲染兜底，不依赖云） |
+| crawl4ai 渲染不到抖音 XHR 热榜 | 抖音是 SPA，`domcontentloaded` 时热榜未进 DOM（crawl4ai 容器更新后 `/crawl` 不变、`/llm` 走 DeepSeek） | `crawl4ai_render` 支持 `wait_for`（`'wait_for':'timeout:8000'`），后端从 `source.params.wait_for` 透传（语义同 firecrawl waitFor）；实测渲染出 50 条真实热榜 |
+| crawl4ai 抖音 markdown 结构与 firecrawl 不同 | firecrawl：`[**标题**](url)` + `X.XK热度`；crawl4ai：`### [标题](url)![](...)` + `万热度` | `parse_douyin_hotlist` 统一匹配 `[标题](url)`（剥 `**`、忽略尾部图标、兼容 `### ` 前缀），两种结构都兼容；新增 crawl4ai 后端 wait_for 透传测试 |
+
+## 2026-08-26 Playwright 配置加固
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| `PLAYWRIGHT_SESSION_DIR=` 空值覆盖默认 | .env 里空字符串让 django-environ 认为 key 已设，覆盖 settings 默认 `BASE_DIR/'sessions'`，会话落到当前目录且 `sessions/` 目录不存在 | 删除 .env 空行恢复默认；.env.example 注释该行并加「勿留空覆盖默认」说明 |
+| playwright chromium 缺失/版本漂移时静默降级 | 只查包不查二进制，`launch()` 抛异常被 run_source 静默吞掉降级到 crawl4ai，无日志 | `fetch()` 的 `launch()` 失败处打 warning + 重抛（run_source 照常降级 + 记录 last_result）；不预探测（避免额外 spawn 驱动 + `Task was destroyed` 退出噪音） |
+| `playwright>=1.45` 未锁版本 | pip 升级可能要求新 chromium build，launch 失败直到重跑 `playwright install chromium` | requirements.txt 钉死 `playwright==1.62.0`（与已装 chromium-1234 对齐） |
+
 ## 2026-08-26 P4 资讯平台化改造（前端重构 + 后端清理）
 
 | 问题/改动 | 根因/说明 | 修复/状态 |

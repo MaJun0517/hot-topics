@@ -10,7 +10,7 @@
 | /api/trends/ | GET | 无 | AI 趋势概览（关键词云+情感分布+LLM摘要+Top5文章） |
 | /api/trends/?platform=weibo | GET | 无 | 单平台趋势概览 |
 | /api/collection-status/ | GET | 无 | 采集状态（源健康 + 上升话题，返回 {sources, rising_topics}） |
-| /api/refresh/ | POST | Token | 一键刷新（ingest.run_refresh()：抓取→AI分析(含LLM)→飞书推送，进程内） |
+| /api/refresh/ | POST | Token | 一键刷新（ingest.run_refresh()：抓取热榜 + 新闻漏斗，进程内） |
 | /api/analyze/ | POST | Token | 触发 AI 分析（?llm=1 或 body.llm=true 时含 LLM 摘要） |
 | /api/auth/register/ | POST | 无 | 注册 |
 | /api/auth/login/ | POST | 无 | 登录 |
@@ -26,7 +26,7 @@
 | /api/news/digest/ | GET | 无 | 今日要闻，按分类分组返回 `{official: [...], tech: [...]}`（各取前 `?per_category=` 默认 6） |
 | /api/news/sources/ | GET | 无 | 新闻源统计（source_name + category + cnt + latest） |
 
-> 平台列表 `/api/platforms/` 新增 `category` 字段（`hot`/`news`），前端据此分流渲染（热榜 tab vs 要闻）。`/platform/rss` 等 news 分类平台页前端会重定向到 `/news`。
+> 平台列表 `/api/platforms/` 含 `category` 字段（`hot`/`news`）：`hot` 分类进顶栏热榜 tab，`news` 分类来源在首页按来源卡片展示、点卡片弹窗看全量（详情走 `/news/:id`）。
 
 ### AI 工作台（匿名可用，登录可选）
 

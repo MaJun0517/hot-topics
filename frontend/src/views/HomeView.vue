@@ -11,7 +11,17 @@
           <div class="section-head">
             <h3 class="section-title">🔥 今日跨平台最热</h3>
           </div>
-          <div v-if="hotList.length" class="feed-list">
+          <div v-if="!loaded" class="feed-list">
+            <div v-for="i in 5" :key="i" class="sk-feed">
+              <div class="skeleton sk-thumb"></div>
+              <div class="sk-feed-body">
+                <div class="skeleton sk-line" style="width:75%"></div>
+                <div class="skeleton sk-line" style="width:100%"></div>
+                <div class="skeleton sk-line" style="width:45%"></div>
+              </div>
+            </div>
+          </div>
+          <div v-else-if="hotList.length" class="feed-list">
             <FeedCard v-for="a in hotList" :key="a.id" :article="a" />
           </div>
           <div v-else class="empty">暂无热点数据，运行「一键采集」抓取</div>
@@ -23,7 +33,14 @@
             <h3 class="section-title">📰 今日要闻</h3>
             <router-link to="/news" class="section-more">全部 ›</router-link>
           </div>
-          <div v-if="digestHasItems" class="news-blocks">
+          <div v-if="!loaded" class="news-list">
+            <div v-for="i in 4" :key="i" class="sk-news">
+              <div class="skeleton sk-badge"></div>
+              <div class="skeleton sk-line" style="width:58%"></div>
+              <div class="skeleton sk-src"></div>
+            </div>
+          </div>
+          <div v-else-if="digestHasItems" class="news-blocks">
             <div v-for="blk in digestBlocks" :key="blk.key" v-show="blk.items.length" class="news-sub">
               <h4 class="news-sub-title">{{ blk.title }}</h4>
               <ol class="news-list">
@@ -44,7 +61,13 @@
           <div class="section-head">
             <h3 class="section-title">📊 各平台热榜</h3>
           </div>
-          <div class="platform-grid">
+          <div v-if="!loaded" class="platform-grid">
+            <div v-for="i in 4" :key="i" class="sk-card">
+              <div class="skeleton sk-card-head"></div>
+              <div v-for="j in 4" :key="j" class="skeleton sk-card-row"></div>
+            </div>
+          </div>
+          <div v-else class="platform-grid">
             <div v-for="p in platformCards" :key="p.slug" class="platform-card">
               <router-link :to="`/platform/${p.slug}`" class="pc-head">
                 <span class="pc-icon">{{ p.icon }}</span>
@@ -455,6 +478,69 @@ onMounted(async () => {
   font-size: 14px;
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-card);
+}
+
+/* 骨架屏（加载占位，尺寸对齐真实内容避免跳变） */
+.sk-feed {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+.sk-thumb {
+  flex: none;
+  width: 88px;
+  height: 64px;
+  border-radius: 6px;
+}
+.sk-feed-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+.sk-line {
+  height: 12px;
+}
+.sk-news {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+.sk-badge {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.sk-src {
+  flex: none;
+  width: 52px;
+  height: 14px;
+  border-radius: 8px;
+}
+.sk-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--bg-card);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sk-card-head {
+  height: 16px;
+  width: 40%;
+  margin-bottom: 4px;
+}
+.sk-card-row {
+  height: 12px;
+  width: 100%;
 }
 
 /* 右栏 Bento 看板 */

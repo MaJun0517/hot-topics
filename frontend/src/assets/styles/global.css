@@ -72,3 +72,20 @@ img {
     transform: none;
   }
 }
+
+/* ---- 骨架屏（加载占位，避免空状态闪一下）---- */
+.skeleton {
+  background: linear-gradient(90deg, var(--bg-card-hover) 25%, #e9eef5 37%, var(--bg-card-hover) 63%);
+  background-size: 400% 100%;
+  animation: sk-shimmer 1.2s ease infinite;
+  border-radius: 6px;
+}
+@keyframes sk-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

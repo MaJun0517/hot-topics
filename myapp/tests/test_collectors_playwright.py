@@ -33,6 +33,20 @@ class PlaywrightBackendTest(TestCase):
                    return_value=False):
             self.assertEqual(PlaywrightBackend().fetch(src), [])
 
+    def test_launch_failure_logs_and_raises(self):
+        """chromium 启动失败（缺二进制/版本漂移）→ 打 warning + 重抛，run_source 降级到下一后端。"""
+        src = _make_source('douyin', {'url': 'https://www.douyin.com/hot', 'mode': 'intercept'})
+        pw = MagicMock()
+        pw.chromium.launch.side_effect = RuntimeError("Executable doesn't exist")
+        with patch('myapp.services.collectors.playwright._playwright_available',
+                   return_value=True), \
+             patch('playwright.sync_api.sync_playwright') as sp:
+            sp.return_value.__enter__.return_value = pw
+            with self.assertLogs('myapp.services.collectors.playwright', level='WARNING') as cm:
+                with self.assertRaises(RuntimeError):
+                    PlaywrightBackend().fetch(src)
+        self.assertTrue(any('chromium 启动失败' in m for m in cm.output))
+
     @override_settings(PLAYWRIGHT_SESSION_DIR='/nonexistent/sessions')
     def test_session_missing_returns_empty(self):
         # storage_state 配置了但会话文件不存在 → 静默走链上下一个后端
@@ -69,6 +83,38 @@ class PlaywrightBackendTest(TestCase):
         self.assertEqual(items[0].title, '测试词条')
         self.assertEqual(items[0].heat_score, 12345)
         self.assertEqual(items[0].url, 'https://www.douyin.com/search/%E6%B5%8B%E8%AF%95%E8%AF%8D%E6%9D%A1')
+
+    @override_settings(PLAYWRIGHT_HEADLESS=True)
+    def test_intercept_marks_pinned(self):
+        """word_type==14（抖音置顶 banner）→ is_pinned=True 且保留（无 hot_value 不丢）。"""
+        src = _make_source('douyin', {
+            'url': 'https://www.douyin.com/hot', 'mode': 'intercept',
+            'intercept_url_pattern': r'hot/search/list',
+            'item_key': 'data.word_list', 'title_key': 'word',
+            'heat_key': 'hot_value',
+            'url_template': 'https://www.douyin.com/search/{title}',
+            'pinned_key': 'word_type', 'pinned_value': 14,
+        })
+        page = MagicMock()
+        fake_resp = MagicMock()
+        fake_resp.url = 'https://www.douyin.com/aweme/v1/web/hot/search/list/'
+        fake_resp.json.return_value = {'data': {'word_list': [
+            {'word': '置顶banner', 'word_type': 14},                    # 置顶 → is_pinned
+            {'word': '测试词条', 'hot_value': 12345, 'word_type': 1},   # 正常条目
+        ]}}
+        page.on.side_effect = lambda evt, h: h(fake_resp) if evt == 'response' else None
+
+        with patch('myapp.services.collectors.playwright._playwright_available',
+                   return_value=True), \
+             patch('playwright.sync_api.sync_playwright') as sp:
+            sp.return_value.__enter__.return_value = _fake_playwright(page)
+            items = PlaywrightBackend().fetch(src)
+        self.assertEqual(len(items), 2)                # 置顶条目保留，不丢弃
+        self.assertTrue(items[0].is_pinned)
+        self.assertEqual(items[0].heat_score, 0)
+        self.assertFalse(items[1].is_pinned)
+        self.assertEqual(items[1].title, '测试词条')
+        self.assertEqual(items[1].heat_score, 12345)
 
     @override_settings(PLAYWRIGHT_HEADLESS=True)
     def test_render_mode_uses_parser(self):

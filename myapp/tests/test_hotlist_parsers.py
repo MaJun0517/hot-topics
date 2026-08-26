@@ -31,6 +31,21 @@ DOUYIN_MD = """# 抖音热榜
 10426.7K热度
 """
 
+# 抖音热榜渲染 markdown（crawl4ai timeout:8000 实测结构：排名行 `* N`/`* ![](...)` → `### [标题](url)` 可带尾部图标 → `万热度`）
+C4AI_DOUYIN_MD = """# 抖音热榜
+  * ![](.../icons/hot/up.svg)
+### [置顶banner](https://www.douyin.com/hot/1/xxx)
+  * ![](.../icons/hot/hot_top1.svg)
+### [台风测试](https://www.douyin.com/hot/2/xxx)![](.../icons/hot/hot_new.png)
+1211.8万热度
+  * 4
+### [白泽杯](https://www.douyin.com/hot/3/xxx)
+1104.9万热度
+  * 5
+### [第三条](https://www.douyin.com/hot/4/xxx)![](.../icons/hot/hot_hot.png)
+1042.6万热度
+"""
+
 WEIBO_MD = """# 微博热搜
 1. 测试话题一  1234567
 2. 测试话题二  890123
@@ -83,6 +98,16 @@ class IterRankedRowsTest(TestCase):
         self.assertEqual(items[1].title, '白泽杯')
         self.assertEqual(items[1].heat_score, 11049700)
         self.assertEqual(items[2].heat_score, 10426700)
+
+    def test_douyin_crawl4ai_structure(self):
+        items = parse_douyin_hotlist(C4AI_DOUYIN_MD)
+        self.assertEqual(len(items), 3)                  # 置顶 banner（无热度）被跳过
+        self.assertEqual(items[0].title, '台风测试')      # 尾部图标被忽略、无 ** 残留
+        self.assertEqual(items[0].heat_score, 12118000)  # 1211.8万 → *10000
+        self.assertIn('www.douyin.com/hot/', items[0].url)
+        self.assertEqual(items[1].title, '白泽杯')
+        self.assertEqual(items[1].heat_score, 11049000)
+        self.assertEqual(items[2].heat_score, 10426000)
 
     def test_douyin_registered(self):
         self.assertIsNotNone(get_hotlist_parser('douyin-hot'))

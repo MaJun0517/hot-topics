@@ -118,12 +118,13 @@ def parse_zhihu_hotlist(md: str) -> list[CollectedItem]:
     )
 
 
-# ---- 抖音热榜（firecrawl 渲染 markdown，实测结构）----
-# 每条块顺序：排名行（`- N` 或前 3 名 `- ![](...hot_topN.svg)`）→
-# `[**标题**](https://www.douyin.com/hot/{id}/{slug})`（可带尾部图标）→ `11281.4K热度`。
-# 顶部有一条无热度置顶 banner（up.svg），自然跳过。
+# ---- 抖音热榜（firecrawl / crawl4ai 渲染 markdown，实测结构）----
+# 两种渲染器的块顺序一致：排名行 → `[标题](url)`（可带尾部图标）→ 热度行。
+#   firecrawl：`- N` / 前 3 名 `- ![](...hot_topN.svg)` → `[**标题**](url)` → `11281.4K热度`
+#   crawl4ai：`* N` / 前 3 名 `* ![](.../hot_topN.svg)` → `### [标题](url)![](...)` → `1211.8万热度`
+# 统一匹配 `[标题](url)`，标题剥掉 `**` 粗体标记；顶部无热度置顶 banner 自然跳过。
 _DY_LINK_RE = re.compile(
-    r'^\[\*\*(?P<title>.+?)\*\*\]\((?P<url>https://www\.douyin\.com/hot/[^)]+)\)'
+    r'^\s*(?:#+\s*)?\[(?P<title>.+?)\]\((?P<url>https://www\.douyin\.com/hot/[^)]+)\)'
 )
 _DY_HEAT_RE = re.compile(r'([\d,]+\.?\d*)\s*([K万]?)\s*热度')
 
@@ -143,9 +144,9 @@ def _douyin_heat(text: str) -> int:
 
 
 def parse_douyin_hotlist(md: str) -> list[CollectedItem]:
-    """解析抖音热榜渲染 markdown（firecrawl waitFor=8000 实测结构）。
+    """解析抖音热榜渲染 markdown（firecrawl waitFor=8000 / crawl4ai timeout 实测结构）。
 
-    每条块顺序：排名行 → `[**标题**](douyin.com/hot/...URL)` → `热度` 行，
+    每条块顺序：排名行 → `[标题](douyin.com/hot/...URL)` → `热度` 行，
     块之间有空行。标题行置 pending，直到遇到真实热度行才消费（消费后清空）；
     空行/排名行不清 pending，避免被中间空行打断。置顶 banner（无热度）被下一
     条标题覆盖，自然跳过。
@@ -156,7 +157,8 @@ def parse_douyin_hotlist(md: str) -> list[CollectedItem]:
         line = raw.strip()
         m = _DY_LINK_RE.match(line)
         if m:
-            pending = (m.group('title').strip(), m.group('url'))
+            title = re.sub(r'^\*\*|\*\*$', '', m.group('title').strip()).strip()
+            pending = (title, m.group('url'))
             continue
         if pending:
             heat = _douyin_heat(line)

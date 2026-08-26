@@ -63,6 +63,7 @@ def save_items(items: list[CollectedItem], platform: Platform) -> tuple[int, int
             'summary': item.content,
             'heat_score': item.heat_score,
             'hot_level': item.hot_level,
+            'is_pinned': item.is_pinned,
             'published_at': item.published_at or now,
         }
         obj, was_created = HotArticle.objects.update_or_create(

@@ -187,7 +187,8 @@ class ArticleViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_class = ArticleFilter
     search_fields = ['title', 'summary']
     ordering_fields = ['heat_score', 'published_at', 'created_at']
-    ordering = ['-heat_score']
+    # 置顶项在队首，其余仍按热度降序（原始排序不受影响）
+    ordering = ['-is_pinned', '-heat_score']
 
     def get_serializer_class(self):
         if self.action == 'list':

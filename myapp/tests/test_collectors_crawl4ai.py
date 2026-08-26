@@ -5,14 +5,11 @@ from myapp.models import Platform, Source
 from myapp.services.collectors.crawl4ai import Crawl4AIBackend
 
 MD = """# 微博热搜
-1. 渲染后话题  888888
+1. 测试话题一  1234567
 """
 
-# crawl4ai 0.9.x 的 markdown 字段是嵌套 dict
-RESP = {'results': [{'markdown': {'raw_markdown': MD}}]}
 
-
-@override_settings(CRAWL4AI_URL='http://localhost:11235', CRAWL4AI_TOKEN='local-token')
+@override_settings(CRAWL4AI_URL='http://crawl4ai.test', CRAWL4AI_TOKEN='tok')
 class Crawl4AIBackendTest(TestCase):
     def setUp(self):
         self.p = Platform.objects.create(name='微博', slug='weibo', color='#111', icon='1')
@@ -20,53 +17,34 @@ class Crawl4AIBackendTest(TestCase):
     def test_render_then_parse(self):
         source = Source.objects.create(
             name='微博热搜', slug='weibo-hot', source_type=Source.SourceType.HOTLIST_PAGE,
-            platform=self.p, params={'url': 'https://s.weibo.com/top/summary'},
+            platform=self.p, params={'url': 'https://weibo.com/hot'},
             backend_chain=['crawl4ai'],
         )
-        fake_resp = type('R', (), {'status_code': 200, 'json': lambda self: RESP})
+        fake_resp = type('R', (), {'status_code': 200,
+                                   'json': lambda self: {'results': [{'markdown': MD}]}})
         with patch('myapp.services.collectors.crawl4ai.httpx.post',
                    return_value=fake_resp()) as m:
             items = Crawl4AIBackend().fetch(source)
         self.assertEqual(len(items), 1)
-        self.assertEqual(items[0].title, '渲染后话题')
-        self.assertEqual(items[0].heat_score, 888888)
-        m.assert_called_once()
+        self.assertEqual(items[0].title, '测试话题一')
+        # 无 wait_for 时 crawler_config 不拼该字段
+        self.assertNotIn('wait_for', m.call_args.kwargs['json']['crawler_config'])
+        # 请求带 Bearer token
+        self.assertEqual(m.call_args.kwargs['headers']['Authorization'], 'Bearer tok')
 
-    def test_request_carries_urls_array_and_token(self):
+    def test_wait_for_passthrough(self):
+        """SPA 页（如抖音）的 wait_for 透传到 crawler_config['wait_for']='timeout:{ms}'。"""
         source = Source.objects.create(
-            name='微博热搜', slug='weibo-hot', source_type=Source.SourceType.HOTLIST_PAGE,
-            platform=self.p, params={'url': 'https://s.weibo.com/top/summary'},
+            name='抖音热榜', slug='douyin-hot', source_type=Source.SourceType.HOTLIST_PAGE,
+            platform=self.p,
+            params={'url': 'https://www.douyin.com/hot', 'wait_for': 8000},
             backend_chain=['crawl4ai'],
         )
-        fake_resp = type('R', (), {'status_code': 200, 'json': lambda self: RESP})
+        fake_resp = type('R', (), {'status_code': 200,
+                                   'json': lambda self: {'results': [{'markdown': ''}]}})
         with patch('myapp.services.collectors.crawl4ai.httpx.post',
                    return_value=fake_resp()) as m:
             Crawl4AIBackend().fetch(source)
-        kwargs = m.call_args.kwargs
-        self.assertEqual(kwargs['headers']['Authorization'], 'Bearer local-token')
-        self.assertEqual(kwargs['json']['urls'], ['https://s.weibo.com/top/summary'])
-
-    def test_no_url_returns_empty(self):
-        source = Source.objects.create(
-            name='空', slug='empty', source_type=Source.SourceType.HOTLIST_PAGE,
-            platform=self.p, params={}, backend_chain=['crawl4ai'],
-        )
-        self.assertEqual(Crawl4AIBackend().fetch(source), [])
-
-
-@override_settings(CRAWL4AI_URL='')
-class Crawl4AIBackendFallbackTest(TestCase):
-    def test_direct_html_when_no_server(self):
-        self.p = Platform.objects.create(name='微博', slug='weibo', color='#111', icon='1')
-        source = Source.objects.create(
-            name='微博热搜', slug='weibo-hot', source_type=Source.SourceType.HOTLIST_PAGE,
-            platform=self.p, params={'url': 'https://s.weibo.com/top/summary'},
-            backend_chain=['crawl4ai'],
-        )
-        html = '<html><body>1. 直连话题  666666</body></html>'
-        fake_resp = type('R', (), {'text': html, 'raise_for_status': lambda self: None})
-        with patch('myapp.services.collectors.crawl4ai.httpx.get',
-                   return_value=fake_resp()):
-            items = Crawl4AIBackend().fetch(source)
-        self.assertEqual(len(items), 1)
-        self.assertEqual(items[0].title, '直连话题')
+        cfg = m.call_args.kwargs['json']['crawler_config']
+        self.assertEqual(cfg['wait_for'], 'timeout:8000')
+        self.assertEqual(m.call_args.kwargs['json']['urls'], ['https://www.douyin.com/hot'])

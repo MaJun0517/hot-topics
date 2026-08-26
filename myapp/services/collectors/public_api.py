@@ -48,6 +48,9 @@ def parse_item_list(items_data: list, params: dict) -> list[CollectedItem]:
     """
     url_template = params.get('url_template', '')
     url_key = params.get('url_key', '')
+    # 置顶检测（配置驱动）：如抖音 word_type==14 是置顶 banner（无热度，仍保留并置顶展示）
+    pinned_key = params.get('pinned_key', '')
+    pinned_value = params.get('pinned_value')
     result: list[CollectedItem] = []
     for it in items_data:
         title = _get_path(it, params.get('title_key', 'title'))
@@ -55,6 +58,7 @@ def parse_item_list(items_data: list, params: dict) -> list[CollectedItem]:
             continue
         title = str(title)[:200]
         heat = int(_get_path(it, params.get('heat_key', 'heat')) or 0)
+        is_pinned = bool(pinned_value is not None and _get_path(it, pinned_key) == pinned_value)
         if url_template:
             # {title} 截断到 40 字符再编码，避免搜索链接超长
             item_url = url_template.replace('{title}', quote(title[:40]))
@@ -62,7 +66,8 @@ def parse_item_list(items_data: list, params: dict) -> list[CollectedItem]:
                 item_url = url_template.replace('{id}', str(_get_path(it, url_key) or ''))
         else:
             item_url = str(_get_path(it, params.get('url_key', 'url')) or '')
-        result.append(CollectedItem(title=title, url=item_url, heat_score=heat))
+        result.append(CollectedItem(title=title, url=item_url, heat_score=heat,
+                                    is_pinned=is_pinned))
     return result
 
 

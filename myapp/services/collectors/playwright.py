@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import logging
 import re
 import time
 from pathlib import Path
@@ -21,6 +22,8 @@ from myapp.services.collectors.base import BaseBackend, CollectedItem
 from myapp.services.collectors.hotlist_parsers import get_hotlist_parser
 from myapp.services.collectors.public_api import _get_path, parse_item_list
 
+logger = logging.getLogger(__name__)
+
 _LOGIN_WALL_MSG = '需重新登录：运行 manage.py login_session <source_slug>'
 
 
@@ -29,11 +32,17 @@ class LoginWallError(Exception):
 
 
 def _playwright_available() -> bool:
-    """playwright 包未安装 → False（采集优雅降级，不阻塞其它源）。"""
+    """playwright 包未安装 → False（采集优雅降级，不阻塞其它源）。
+
+    chromium 二进制不在这里预探测：探测需额外 spawn 驱动，且会在命令退出时产生
+    `Task was destroyed` 噪音。二进制缺失由 `fetch()` 的 `launch()` 失败捕获——
+    打 warning + 重抛，run_source 照常降级到链上下一个后端（有日志可见）。
+    """
     try:
         import playwright  # noqa: F401
         return True
     except ImportError:
+        logger.warning('未安装 playwright：pip install playwright && playwright install chromium')
         return False
 
 
@@ -62,7 +71,11 @@ class PlaywrightBackend(BaseBackend):
 
         mode = params.get('mode', 'render')
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=settings.PLAYWRIGHT_HEADLESS)
+            try:
+                browser = p.chromium.launch(headless=settings.PLAYWRIGHT_HEADLESS)
+            except Exception as e:  # noqa: BLE001 — 驱动/二进制缺失/版本漂移
+                logger.warning('playwright chromium 启动失败（%s）；SPA/XHR 源将降级到链上下一个后端', e)
+                raise
             try:
                 ctx = browser.new_context(
                     storage_state=str(sp) if use_session else None,

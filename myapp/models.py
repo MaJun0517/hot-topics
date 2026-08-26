@@ -49,6 +49,7 @@ class HotArticle(models.Model):
     )
     heat_score = models.IntegerField(default=0, verbose_name='热度值')
     hot_level = models.IntegerField(default=0, blank=True, verbose_name='热度等级(0普通/3热/5爆)')
+    is_pinned = models.BooleanField(default=False, blank=True, verbose_name='置顶')
     cover_image = models.URLField(blank=True, null=True, verbose_name='封面图')
     published_at = models.DateTimeField(verbose_name='发布时间')
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='入库时间')
@@ -66,7 +67,7 @@ class HotArticle(models.Model):
     first_seen_at = models.DateTimeField(null=True, blank=True, verbose_name='首次上榜时间')
 
     class Meta:
-        ordering = ['-heat_score', '-created_at']
+        ordering = ['-is_pinned', '-heat_score', '-created_at']
         indexes = [
             models.Index(fields=['platform', '-heat_score']),
         ]

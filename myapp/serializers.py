@@ -70,7 +70,7 @@ class HotArticleListSerializer(serializers.ModelSerializer):
             'id', 'title', 'summary', 'source_url',
             'platform', 'platform_name', 'platform_slug',
             'platform_color', 'platform_icon',
-            'heat_score', 'hot_level', 'cover_image', 'published_at', 'created_at',
+            'heat_score', 'hot_level', 'is_pinned', 'cover_image', 'published_at', 'created_at',
             # AI 分析
             'ai_keywords', 'ai_sentiment', 'ai_analyzed_at',
         ]

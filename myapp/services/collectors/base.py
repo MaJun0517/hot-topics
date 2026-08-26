@@ -21,6 +21,7 @@ class CollectedItem:
     heat_score: int = 0
     content: str = ''
     hot_level: int = 0
+    is_pinned: bool = False
     published_at: datetime | None = None
 
 

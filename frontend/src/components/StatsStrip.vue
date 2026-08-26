@@ -53,6 +53,13 @@ const cells = computed(() => [
   justify-content: center;
   gap: 4px;
   padding: 18px 12px;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: var(--color-accent);
 }
 .stat-num {
   font-size: 26px;

@@ -40,8 +40,8 @@ const cells = computed(() => [
 .stats-cards {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
-  margin: 0 20px 24px;
+  gap: 10px;
+  margin: 0 20px 12px;
 }
 .stat-card {
   background: var(--bg-card);
@@ -51,18 +51,18 @@ const cells = computed(() => [
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 18px 12px;
+  gap: 2px;
+  padding: 10px 12px;
   box-shadow: var(--shadow-card);
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .stat-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-card-hover);
   border-color: var(--color-accent);
 }
 .stat-num {
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
@@ -74,7 +74,7 @@ const cells = computed(() => [
   color: var(--color-heat);
 }
 .stat-label {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-muted);
 }
 @media (max-width: 700px) {

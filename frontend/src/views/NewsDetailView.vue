@@ -3,7 +3,7 @@
     <div v-if="loading" class="loading">加载中...</div>
 
     <template v-else-if="item">
-      <router-link to="/news" class="back-link">← 返回今日要闻</router-link>
+      <router-link to="/" class="back-link">← 返回首页</router-link>
 
       <article class="article">
         <header class="article-head">

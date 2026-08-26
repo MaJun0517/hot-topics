@@ -19,9 +19,6 @@
         <router-link to="/" class="nav-item" @click="closeSidebar">
           <Home class="nav-icon" :size="18"/><span class="nav-label">热点资讯</span>
         </router-link>
-        <router-link to="/news" class="nav-item" @click="closeSidebar">
-          <Newspaper class="nav-icon" :size="18"/><span class="nav-label">今日要闻</span>
-        </router-link>
         <router-link to="/ai" class="nav-item" @click="closeSidebar">
           <Bot class="nav-icon" :size="18"/><span class="nav-label">AI 工作台</span>
         </router-link>
@@ -83,6 +80,7 @@
     <LoginModal :visible="showLogin" @close="showLogin = false" @switch="onSwitch" />
     <RegisterModal :visible="showRegister" @close="showRegister = false" @switch="onSwitch" />
     <PlatformModal />
+    <NewsModal />
     <SettingsModal
       :visible="showSettings"
       :theme="theme"
@@ -98,7 +96,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Home, Newspaper, Bot, Download, BarChart2, Settings } from 'lucide-vue-next'
+import { Home, Bot, Download, BarChart2, Settings } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { usePlatformModal } from '../stores/platformModal'
 import { refreshData, getPlatforms } from '../api'
@@ -107,6 +105,7 @@ import LoginModal from './LoginModal.vue'
 import RegisterModal from './RegisterModal.vue'
 import SettingsModal from './SettingsModal.vue'
 import PlatformModal from './PlatformModal.vue'
+import NewsModal from './NewsModal.vue'
 import PlatformTabs from './PlatformTabs.vue'
 
 const route = useRoute()
@@ -133,7 +132,7 @@ function toggleSidebarCollapsed() {
 const TITLES = {
   home: '总览',
   platform: '平台热榜',
-  news: '今日要闻',
+  'news-detail': '新闻详情',
   'article-detail': '热点详情',
   'ai-workbench': 'AI 工作台',
   collection: '采集状态',

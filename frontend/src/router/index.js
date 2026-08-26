@@ -17,11 +17,6 @@ const routes = [
     component: () => import('../views/CollectionView.vue'),
   },
   {
-    path: '/news',
-    name: 'news',
-    component: () => import('../views/NewsView.vue'),
-  },
-  {
     path: '/news/:id',
     name: 'news-detail',
     component: () => import('../views/NewsDetailView.vue'),

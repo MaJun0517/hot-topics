@@ -60,10 +60,6 @@ export function getNews(params = {}) {
   return api.get('/news/', { params: query }).then(r => r.data)
 }
 
-export function getNewsDigest() {
-  return api.get('/news/digest/').then(r => r.data)
-}
-
 export function getNewsSources() {
   return api.get('/news/sources/').then(r => r.data)
 }

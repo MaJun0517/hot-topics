@@ -12,11 +12,11 @@
 
           <div v-if="loading" class="pm-state">加载中...</div>
           <ol v-else-if="items.length" class="pm-list">
-            <li v-for="(a, i) in items" :key="a.id" class="pm-row" @click="goArticle(a)">
-              <span class="pm-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
-              <span class="pm-badge" :class="{ hot5: a.hot_level >= 5, hot3: a.hot_level >= 3 }">{{ a.hot_level >= 5 ? '爆' : a.hot_level >= 3 ? '热' : '' }}</span>
+            <li v-for="(a, i) in items" :key="a.id" class="pm-row" :class="{ pin: a.is_pinned }" @click="goArticle(a)">
+              <span v-if="!a.is_pinned" class="pm-rank" :class="{ top: displayRank(items, a, i) <= 3 }">{{ displayRank(items, a, i) }}</span>
+              <span class="pm-badge" :class="a.is_pinned ? 'pin' : { hot5: a.hot_level >= 5, hot3: a.hot_level >= 3 }">{{ a.is_pinned ? '置顶' : a.hot_level >= 5 ? '爆' : a.hot_level >= 3 ? '热' : '' }}</span>
               <span class="pm-title">{{ a.title }}</span>
-              <span class="pm-heat">🔥 {{ fmtHeat(a.heat_score) }}</span>
+              <span class="pm-heat">{{ a.is_pinned ? '—' : '🔥 ' + fmtHeat(a.heat_score) }}</span>
             </li>
           </ol>
           <div v-else class="pm-state">暂无数据</div>
@@ -43,7 +43,6 @@ async function load() {
   try {
     const data = await getArticles({
       platform: platform.value.slug,
-      ordering: '-heat_score',
       page_size: 100,
     })
     items.value = data.results || []
@@ -64,6 +63,13 @@ watch(() => store.isOpen, (isOpen) => {
 function fmtHeat(h) {
   if (h == null) return '—'
   return h >= 10000 ? (h / 10000).toFixed(1) + '万' : String(h)
+}
+// 置顶项不计名次：非置顶条目按热度从 1 开始编号
+function displayRank(list, a, i) {
+  if (a.is_pinned) return ''
+  let r = 1
+  for (let j = 0; j < i; j++) if (!(list[j] && list[j].is_pinned)) r++
+  return r
 }
 function goArticle(a) {
   store.close()
@@ -107,12 +113,12 @@ function goArticle(a) {
 }
 .pm-name {
   flex: 1;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--text-primary);
 }
 .pm-count {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 .pm-close {
@@ -159,7 +165,7 @@ function goArticle(a) {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   background: var(--bg-primary);
   color: var(--text-muted);
@@ -173,7 +179,7 @@ function goArticle(a) {
   width: 16px;
   height: 16px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -187,10 +193,22 @@ function goArticle(a) {
   background: #eff6ff;
   color: #2563eb;
 }
+.pm-badge.pin {
+  width: auto;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 4px;
+  background: #f59e0b;
+  color: #fff;
+}
+.pm-row.pin .pm-title {
+  font-size: 16px;
+  font-weight: 600;
+}
 .pm-title {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -201,7 +219,7 @@ function goArticle(a) {
 }
 .pm-heat {
   flex: none;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--color-heat);
 }

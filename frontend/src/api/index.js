@@ -72,6 +72,10 @@ export function getNewsSources() {
   return api.get('/news/sources/').then(r => r.data)
 }
 
+export function getNewsDetail(id) {
+  return api.get(`/news/${id}/`).then(r => r.data)
+}
+
 // --------- Refresh API ---------
 
 export function refreshData() {

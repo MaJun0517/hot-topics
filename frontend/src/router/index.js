@@ -32,6 +32,11 @@ const routes = [
     component: () => import('../views/NewsView.vue'),
   },
   {
+    path: '/news/:id',
+    name: 'news-detail',
+    component: () => import('../views/NewsDetailView.vue'),
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('../views/NotFoundView.vue'),

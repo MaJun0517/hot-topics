@@ -13,7 +13,7 @@
               <span class="digest-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
               <div class="digest-body">
                 <div class="digest-title-row">
-                  <a :href="n.source_url" target="_blank" rel="noopener" class="digest-title">{{ n.title }}</a>
+                  <router-link :to="`/news/${n.id}`" class="digest-title">{{ n.title }}</router-link>
                   <span class="digest-src">{{ n.source_name }}</span>
                   <span v-if="n.cluster_size > 1" class="digest-cluster">{{ n.cluster_size }}篇同题</span>
                 </div>
@@ -43,12 +43,12 @@
         </div>
       </div>
       <div v-if="items.length" class="feed-list">
-        <a v-for="n in items" :key="n.id" :href="n.source_url" target="_blank" rel="noopener" class="feed-row">
+        <router-link v-for="n in items" :key="n.id" :to="`/news/${n.id}`" class="feed-row">
           <span class="feed-imp">{{ n.ai_importance }}</span>
           <span class="feed-title">{{ n.title }}</span>
           <span class="feed-src">{{ n.source_name }}</span>
           <span class="feed-time">{{ timeAgo(n.published_at) }}</span>
-        </a>
+        </router-link>
       </div>
       <div v-else-if="!loading" class="empty">暂无资讯</div>
       <button v-if="hasMore" class="load-more" :disabled="loading" @click="loadMore">加载更多</button>

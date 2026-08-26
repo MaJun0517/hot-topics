@@ -1,7 +1,7 @@
 <template>
   <div class="homepage">
-    <!-- 顶部数据概览条（KPI + 迷你走势） -->
-    <StatsStrip :stats="stats" :sparkline="sparkline" />
+    <!-- 顶部数据概览（分离卡片） -->
+    <StatsStrip :stats="stats" />
 
     <div class="home-layout">
       <!-- 左栏：聚合内容 -->
@@ -12,7 +12,7 @@
             <h3 class="section-title">🔥 今日跨平台最热</h3>
           </div>
           <div v-if="!loaded" class="feed-list">
-            <div v-for="i in 10" :key="i" class="sk-feed">
+            <div v-for="i in 6" :key="i" class="sk-feed">
               <div class="skeleton sk-thumb"></div>
               <div class="sk-feed-body">
                 <div class="skeleton sk-line" style="width:75%"></div>
@@ -46,7 +46,7 @@
               <ol class="news-list">
                 <li v-for="n in blk.items.slice(0, 5)" :key="n.id" class="news-row">
                   <span class="news-imp" :class="{ hi: n.ai_importance >= 8 }">{{ n.ai_importance }}</span>
-                  <a :href="n.source_url" target="_blank" rel="noopener" class="news-title">{{ n.title }}</a>
+                  <router-link :to="`/news/${n.id}`" class="news-title">{{ n.title }}</router-link>
                   <span class="news-src">{{ n.source_name }}</span>
                   <span v-if="n.cluster_size > 1" class="news-cluster">{{ n.cluster_size }}篇同题</span>
                 </li>
@@ -87,31 +87,9 @@
         </section>
       </div>
 
-      <!-- 右栏：Bento 数据看板 -->
+      <!-- 右栏：AI 分析 -->
       <div class="side-col">
         <AiTrendCard :data="trends" />
-        <div class="bento">
-          <div class="bento-big">
-            <DashboardPanel title="热度总趋势" icon="📈">
-              <LineChart :data="heatTrendData" height="150px" />
-            </DashboardPanel>
-          </div>
-          <div class="bento-cell">
-            <DashboardPanel title="情感" icon="💭">
-              <DonutChart :data="sentimentData" height="120px" />
-            </DashboardPanel>
-          </div>
-          <div class="bento-cell">
-            <DashboardPanel title="平台对比" icon="📊">
-              <BarChart :categories="platformCompare.categories" :values="platformCompare.values" height="120px" />
-            </DashboardPanel>
-          </div>
-          <div class="bento-wide">
-            <DashboardPanel title="关键词云" icon="🔑">
-              <WordCloud :words="wordCloudWords" height="120px" />
-            </DashboardPanel>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -121,16 +99,11 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
-import { getPlatforms, getArticles, getNewsDigest, getTrends, getHeatHistory } from '../api'
+import { getPlatforms, getArticles, getNewsDigest, getTrends } from '../api'
 import { getHomeCache, setHomeCache } from '../utils/homeCache'
 import StatsStrip from '../components/StatsStrip.vue'
 import FeedCard from '../components/FeedCard.vue'
-import DashboardPanel from '../components/DashboardPanel.vue'
 import AiTrendCard from '../components/chat/AiTrendCard.vue'
-import LineChart from '../components/charts/LineChart.vue'
-import DonutChart from '../components/charts/DonutChart.vue'
-import BarChart from '../components/charts/BarChart.vue'
-import WordCloud from '../components/charts/WordCloud.vue'
 
 const router = useRouter()
 
@@ -141,7 +114,6 @@ const newsDigest = ref({ official: [], tech: [] })
 const totalCount = ref(0)
 const loaded = ref(false)
 const trends = ref(null)
-const heatHistory = ref({ points: [] })
 const addedToday = ref(0)
 const totalHeat = ref(0)
 
@@ -153,7 +125,6 @@ if (cached) {
   globalArticles.value = cached.globalArticles
   totalCount.value = cached.totalCount
   trends.value = cached.trends
-  heatHistory.value = cached.heatHistory
   newsDigest.value = cached.newsDigest
   addedToday.value = cached.addedToday
   totalHeat.value = cached.totalHeat
@@ -176,7 +147,7 @@ const stats = computed(() => ({
   addedToday: addedToday.value,
 }))
 
-const hotList = computed(() => globalArticles.value.slice(0, 10))
+const hotList = computed(() => globalArticles.value.slice(0, 6))
 
 // 按平台分组（每个平台取前 5），只显示 hot 分类平台
 const platformCards = computed(() => {
@@ -190,31 +161,6 @@ const platformCards = computed(() => {
     .filter(p => p.category === 'hot')
     .map(p => ({ ...p, items: map[p.slug] || [] }))
 })
-
-// ---- 看板数据 ----
-const sparkline = computed(() =>
-  (heatHistory.value.points || []).map(p => ({ date: p.date.slice(5), value: p.total_heat }))
-)
-const heatTrendData = computed(() =>
-  (heatHistory.value.points || []).map(p => ({ date: p.date.slice(5), value: p.total_heat }))
-)
-const platformCompare = computed(() => {
-  const last = (heatHistory.value.points || []).at(-1)
-  const pf = last?.platforms || {}
-  return { categories: Object.keys(pf), values: Object.values(pf) }
-})
-const sentimentData = computed(() => {
-  const s = trends.value?.sentiment
-  if (!s) return []
-  return [
-    { name: '正面', value: s.positive || 0 },
-    { name: '中性', value: s.neutral || 0 },
-    { name: '负面', value: s.negative || 0 },
-  ]
-})
-const wordCloudWords = computed(() =>
-  (trends.value?.top_keywords || []).map((k, i) => ({ name: k, value: 100 - i * 5 }))
-)
 
 function platformName(slug) {
   return platforms.value.find(p => p.slug === slug)?.name || slug
@@ -253,7 +199,6 @@ function applyHomeData(data) {
   globalArticles.value = data.globalArticles
   totalCount.value = data.totalCount
   trends.value = data.trends
-  heatHistory.value = data.heatHistory
   newsDigest.value = data.newsDigest
   addedToday.value = data.addedToday
   totalHeat.value = data.totalHeat
@@ -261,12 +206,11 @@ function applyHomeData(data) {
 }
 
 async function fetchHomeData() {
-  const [plat, col, arts, tr, hh] = await Promise.all([
+  const [plat, col, arts, tr] = await Promise.all([
     getPlatforms().catch(() => []),
     api.get('/collection-status/').then(r => r.data).catch(() => ({ sources: [] })),
     getArticles({ ordering: '-heat_score', page_size: 30 }).catch(() => ({ results: [], count: 0 })),
     getTrends(null).catch(() => null),
-    getHeatHistory(7).catch(() => ({ points: [] })),
   ])
   const articles = arts.results || []
   const todayStr = new Date().toISOString().slice(0, 10)
@@ -277,7 +221,6 @@ async function fetchHomeData() {
     globalArticles: articles,
     totalCount: arts.count || 0,
     trends: tr,
-    heatHistory: hh,
     newsDigest: { official: d.official || [], tech: d.tech || [] },
     addedToday: articles.filter(a => (a.created_at || '').slice(0, 10) === todayStr).length,
     totalHeat: articles.reduce((s, a) => s + (a.heat_score || 0), 0),
@@ -312,7 +255,7 @@ onMounted(async () => {
   min-width: 0;
 }
 .side-col {
-  flex: 0 0 320px;
+  flex: 0 0 280px;
 }
 
 .home-section {
@@ -579,20 +522,6 @@ onMounted(async () => {
 .sk-card-row {
   height: 12px;
   width: 100%;
-}
-
-/* 右栏 Bento 看板 */
-.bento {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 10px;
-}
-.bento-big {
-  grid-column: 1 / -1;
-}
-.bento-wide {
-  grid-column: 1 / -1;
 }
 
 @media (max-width: 900px) {

@@ -1,22 +1,9 @@
 <template>
-  <div class="stats-strip">
-    <div v-for="cell in cells" :key="cell.key" class="stat">
+  <div class="stats-cards">
+    <div v-for="cell in cells" :key="cell.key" class="stat-card">
       <span class="stat-num" :class="cell.tone">{{ cell.display }}</span>
       <span class="stat-label">{{ cell.label }}</span>
     </div>
-    <div v-if="sparkline.length > 1" class="stat spark-cell">
-      <svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none">
-        <polyline
-          :points="sparkPoints"
-          fill="none"
-          stroke="var(--color-heat)"
-          stroke-width="1.6"
-          stroke-linejoin="round"
-        />
-      </svg>
-      <span class="stat-label">近 7 日热度</span>
-    </div>
-    <router-link to="/collection" class="stat-link">采集状态 ›</router-link>
   </div>
 </template>
 
@@ -26,7 +13,6 @@ import { useCountUp } from '../composables/useCountUp'
 
 const props = defineProps({
   stats: { type: Object, default: () => ({}) },
-  sparkline: { type: Array, default: () => [] },
 })
 
 const total = useCountUp(() => props.stats.total ?? 0)
@@ -48,45 +34,28 @@ const cells = computed(() => [
   { key: 'heat', label: '总热度', display: fmtLarge(totalHeat.value) },
   { key: 'added', label: '今日新增', display: addedToday.value, tone: 'heat' },
 ])
-
-const sparkPoints = computed(() => {
-  const vals = props.sparkline.map(d => d.value)
-  if (vals.length < 2) return ''
-  const min = Math.min(...vals)
-  const max = Math.max(...vals)
-  const range = max - min || 1
-  const W = 120
-  const H = 28
-  return vals
-    .map((v, i) => `${(i / (vals.length - 1)) * W},${H - 3 - ((v - min) / range) * (H - 6)}`)
-    .join(' ')
-})
 </script>
 
 <style scoped>
-.stats-strip {
-  display: flex;
-  align-items: stretch;
-  gap: 1px;
-  background: var(--border-color);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  overflow: hidden;
+.stats-cards {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
   margin: 0 20px 24px;
 }
-.stat {
-  flex: 1;
+.stat-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 16px 12px;
-  background: var(--bg-card);
-  min-width: 0;
+  padding: 18px 12px;
 }
 .stat-num {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
@@ -101,38 +70,10 @@ const sparkPoints = computed(() => {
   font-size: 12px;
   color: var(--text-muted);
 }
-.spark-cell {
-  min-width: 120px;
-}
-.spark {
-  width: 100%;
-  height: 28px;
-}
-.stat-link {
-  flex: none;
-  display: flex;
-  align-items: center;
-  padding: 0 18px;
-  background: var(--bg-card);
-  font-size: 13px;
-  color: var(--color-accent);
-  white-space: nowrap;
-}
-.stat-link:hover {
-  background: var(--bg-card-hover);
-}
 @media (max-width: 700px) {
-  .stats-strip {
-    flex-wrap: wrap;
+  .stats-cards {
+    grid-template-columns: repeat(2, 1fr);
     margin: 0 0 16px;
-  }
-  .stat {
-    flex: 1 1 40%;
-  }
-  .stat-link {
-    flex: 1 1 100%;
-    justify-content: center;
-    padding: 12px;
   }
 }
 </style>

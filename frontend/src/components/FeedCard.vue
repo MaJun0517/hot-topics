@@ -53,8 +53,8 @@ function go() {
 <style scoped>
 .feed-row {
   display: flex;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: 14px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--border-color);
   cursor: pointer;
   transition: background 0.2s ease, transform 0.2s ease;
@@ -72,9 +72,9 @@ function go() {
 }
 .feed-thumb {
   flex: none;
-  width: 88px;
-  height: 64px;
-  border-radius: 6px;
+  width: 104px;
+  height: 76px;
+  border-radius: 8px;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -96,21 +96,22 @@ function go() {
   min-width: 0;
 }
 .feed-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.5;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.feed-summary {
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.6;
-  margin: 3px 0 6px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.feed-summary {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+  margin: 5px 0 8px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

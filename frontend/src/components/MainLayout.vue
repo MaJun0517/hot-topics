@@ -53,7 +53,7 @@
       <header class="topbar">
         <button class="hamburger" aria-label="菜单" @click="toggleSidebar">☰</button>
 
-        <div v-if="['home', 'platform', 'news'].includes(route.name)" class="topbar-platforms">
+        <div v-if="route.name === 'home'" class="topbar-platforms">
           <div class="topbar-tabs">
             <button
               class="overview-tab"
@@ -64,17 +64,10 @@
             </button>
             <PlatformTabs
               :platforms="hotPlatforms"
-              :active-slug="route.name === 'platform' ? String(route.params.slug || '') : ''"
+              :active-slug="''"
               compact
               @select="onPlatformSelect"
             />
-            <button
-              class="overview-tab"
-              :class="{ active: route.name === 'news' }"
-              @click="router.push('/news')"
-            >
-              <span class="overview-icon">📰</span><span>要闻</span>
-            </button>
           </div>
         </div>
 

@@ -1,33 +1,59 @@
 <template>
   <div class="stats-strip">
-    <div class="stat">
-      <span class="stat-num">{{ stats.total ?? '—' }}</span>
-      <span class="stat-label">今日热点</span>
+    <div v-for="cell in cells" :key="cell.key" class="stat">
+      <span class="stat-num" :class="cell.tone">{{ cell.display }}</span>
+      <span class="stat-label">{{ cell.label }}</span>
     </div>
-    <div class="stat">
-      <span class="stat-num">{{ stats.platformCount ?? '—' }}</span>
-      <span class="stat-label">接入平台</span>
-    </div>
-    <div class="stat">
-      <span class="stat-num">{{ stats.lastCollected }}</span>
-      <span class="stat-label">最近采集</span>
-    </div>
-    <div class="stat">
-      <span class="stat-num ok">{{ stats.healthy }}</span>
-      <span class="stat-label">数据源正常</span>
-    </div>
-    <div class="stat" v-if="stats.failing">
-      <span class="stat-num err">{{ stats.failing }}</span>
-      <span class="stat-label">数据源异常</span>
+    <div v-if="sparkline.length > 1" class="stat spark-cell">
+      <svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none">
+        <polyline
+          :points="sparkPoints"
+          fill="none"
+          stroke="var(--color-heat)"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span class="stat-label">近 7 日热度</span>
     </div>
     <router-link to="/collection" class="stat-link">采集状态 ›</router-link>
   </div>
 </template>
 
 <script setup>
-// 首页顶部数据概览条
-defineProps({
+import { computed } from 'vue'
+import { useCountUp } from '../composables/useCountUp'
+
+const props = defineProps({
   stats: { type: Object, default: () => ({}) },
+  sparkline: { type: Array, default: () => [] },
+})
+
+const total = useCountUp(props.stats.total ?? 0)
+const platformCount = useCountUp(props.stats.platformCount ?? 0)
+const healthy = useCountUp(props.stats.healthy ?? 0)
+const totalHeat = useCountUp(props.stats.totalHeat ?? 0)
+const addedToday = useCountUp(props.stats.addedToday ?? 0)
+
+const cells = computed(() => [
+  { key: 'total', label: '今日热点', display: total.value },
+  { key: 'platform', label: '接入平台', display: platformCount.value },
+  { key: 'healthy', label: '源正常', display: healthy.value, tone: 'ok' },
+  { key: 'heat', label: '总热度', display: totalHeat.value },
+  { key: 'added', label: '今日新增', display: addedToday.value, tone: 'heat' },
+])
+
+const sparkPoints = computed(() => {
+  const vals = props.sparkline.map(d => d.value)
+  if (vals.length < 2) return ''
+  const min = Math.min(...vals)
+  const max = Math.max(...vals)
+  const range = max - min || 1
+  const W = 120
+  const H = 28
+  return vals
+    .map((v, i) => `${(i / (vals.length - 1)) * W},${H - 3 - ((v - min) / range) * (H - 6)}`)
+    .join(' ')
 })
 </script>
 
@@ -62,12 +88,19 @@ defineProps({
 .stat-num.ok {
   color: var(--color-success);
 }
-.stat-num.err {
-  color: var(--color-error);
+.stat-num.heat {
+  color: var(--color-heat);
 }
 .stat-label {
   font-size: 12px;
   color: var(--text-muted);
+}
+.spark-cell {
+  min-width: 120px;
+}
+.spark {
+  width: 100%;
+  height: 28px;
 }
 .stat-link {
   flex: none;

@@ -49,12 +49,9 @@
     <div v-if="sidebarOpen" class="sidebar-mask" @click="closeSidebar"></div>
 
     <div class="shell-main">
-      <!-- 顶栏：品牌 + 分类 tab -->
+      <!-- 顶栏：分类 tab（品牌在侧边栏） -->
       <header class="topbar">
         <button class="hamburger" aria-label="菜单" @click="toggleSidebar">☰</button>
-        <router-link to="/" class="topbar-brand">
-          <span class="brand-icon">🔥</span><span class="brand-name">热点资讯</span>
-        </router-link>
 
         <div v-if="['home', 'platform', 'news'].includes(route.name)" class="topbar-platforms">
           <div class="topbar-tabs">
@@ -350,21 +347,6 @@ async function handleLogout() {
   background: var(--bg-header);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-color);
-}
-.topbar-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-.brand-icon {
-  font-size: 18px;
-}
-.brand-name {
-  white-space: nowrap;
 }
 .hamburger {
   display: none;

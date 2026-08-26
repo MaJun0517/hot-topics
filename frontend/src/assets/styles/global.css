@@ -49,38 +49,25 @@ img {
   padding: 24px 0;
 }
 
-/* ---- 路由过渡（MainLayout 内 <router-view> 使用）---- */
-.page-fade-enter-active,
-.page-fade-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-.page-fade-enter-from {
-  opacity: 0;
-  transform: translateY(8px);
-}
-.page-fade-leave-to {
-  opacity: 0;
-}
-
-/* ---- 滚动入场（v-reveal 指令 + .reveal 类）---- */
+/* ---- 滚动入场（v-reveal 指令 + .reveal 类）----
+   默认可见：仅 .reveal-pending（视口外）才 opacity 0，进入视口移除后淡入。
+   避免首屏元素经历 0→1 的空白闪烁。 */
 .reveal {
-  opacity: 0;
-  transform: translateY(12px);
   transition: opacity 0.3s ease, transform 0.3s ease;
 }
-.reveal.revealed {
+.reveal.reveal-pending {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.reveal.reveal-pending.revealed {
   opacity: 1;
   transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .page-fade-enter-active,
-  .page-fade-leave-active,
   .reveal {
     transition: none;
   }
-  .page-fade-enter-from,
-  .page-fade-leave-to,
-  .reveal {
+  .reveal.reveal-pending {
     opacity: 1;
     transform: none;
   }

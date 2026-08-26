@@ -84,13 +84,9 @@
         <h1 v-else class="page-title">{{ pageTitle }}</h1>
       </header>
 
-      <!-- 内容区（路由过渡） -->
+      <!-- 内容区（整页路由过渡已移除：异步内容下 transitionend 不触发会卡住整页 opacity 0 造成闪烁） -->
       <main class="shell-content">
-        <router-view v-slot="{ Component }">
-          <transition name="page-fade" mode="out-in">
-            <component :is="Component" />
-          </transition>
-        </router-view>
+        <router-view />
       </main>
     </div>
 

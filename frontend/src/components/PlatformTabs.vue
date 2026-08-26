@@ -24,10 +24,10 @@ defineEmits(['select'])
 
 function tabStyle(p, isActive, compact) {
   if (compact) {
-    // 顶栏统一为「资讯总览」样式（accent 蓝，不区分平台品牌色）
+    // 顶栏分段控件：无边框，选中为白底浮起 + accent 蓝文字
     return isActive
-      ? { background: 'var(--color-accent)', color: '#fff', borderColor: 'var(--color-accent)' }
-      : { background: 'var(--bg-card)', borderColor: 'var(--color-accent)', color: 'var(--color-accent)' }
+      ? { background: 'var(--bg-card)', color: 'var(--color-accent)' }
+      : {}
   }
   if (isActive) {
     return { background: p.color, color: '#fff', borderColor: p.color }
@@ -95,21 +95,29 @@ function tabStyle(p, isActive, compact) {
   display: none;
 }
 .platform-tabs.compact .tab {
-  padding: 6px 14px;
+  padding: 5px 14px;
   font-size: 13px;
   font-weight: 500;
-  border-width: 1.5px;
+  border: none;
   gap: 5px;
+  background: transparent;
+  color: var(--text-secondary);
 }
 .platform-tabs.compact .tab-icon {
   font-size: 15px;
 }
-/* 顶栏紧凑版与「资讯总览」保持一致：选中无投影 */
-.platform-tabs.compact .tab.active {
-  box-shadow: none;
-}
-/* 顶栏里悬浮不上移（translateY(-1px) 会被顶部 overflow-y:auto 容器切割） */
+/* 顶栏分段控件：悬浮浅底、不上移（避免被轨道容器切割） */
 .platform-tabs.compact .tab:hover {
   transform: none;
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+  opacity: 1;
+}
+/* 选中：白底浮起 + accent 文字，无投影 */
+.platform-tabs.compact .tab.active {
+  box-shadow: none;
+  background: var(--bg-card);
+  color: var(--color-accent);
+  font-weight: 600;
 }
 </style>

@@ -369,12 +369,14 @@ async function handleLogout() {
   justify-content: center;
 }
 .topbar-tabs {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   min-width: 0;
-  /* overflow-x:auto 会推导出 overflow-y:auto，纵向内边距防止圆角 pill 顶部被裁 */
-  padding: 2px 0;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--bg-tint);   /* 分段控件轨道 */
+  z-index: 50;                  /* 最顶层：不被顶栏背景/相邻元素切割 */
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -385,22 +387,26 @@ async function handleLogout() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 14px;
-  border-radius: 24px;
-  border: 1.5px solid var(--color-accent);
+  padding: 5px 14px;
+  border-radius: 17px;
+  border: none;
   font-size: 13px;
   font-weight: 500;
-  color: var(--color-accent);
-  background: var(--bg-card);
+  color: var(--text-secondary);
+  background: transparent;
   white-space: nowrap;
   transition: all 0.15s;
+  flex: none;
 }
 .overview-tab:hover {
   background: var(--bg-card-hover);
+  color: var(--text-primary);
 }
 .overview-tab.active {
-  background: var(--color-accent);
-  color: #fff;
+  background: var(--bg-card);
+  color: var(--color-accent);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.15);
 }
 .shell-content {
   flex: 1;

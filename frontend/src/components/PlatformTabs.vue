@@ -95,7 +95,8 @@ function tabStyle(p, isActive, compact) {
   display: none;
 }
 .platform-tabs.compact .tab {
-  padding: 5px 14px;
+  height: 34px;             /* 固定高度，与「总览/要闻」tab 统一 */
+  padding: 0 14px;
   font-size: 13px;
   font-weight: 500;
   border-radius: 18px;

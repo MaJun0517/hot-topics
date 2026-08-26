@@ -60,7 +60,7 @@
               :class="{ active: route.name === 'home' }"
               @click="router.push('/')"
             >
-              🔥 总览
+              <span class="overview-icon">🔥</span><span>总览</span>
             </button>
             <PlatformTabs
               :platforms="hotPlatforms"
@@ -73,7 +73,7 @@
               :class="{ active: route.name === 'news' }"
               @click="router.push('/news')"
             >
-              📰 要闻
+              <span class="overview-icon">📰</span><span>要闻</span>
             </button>
           </div>
         </div>
@@ -385,7 +385,8 @@ async function handleLogout() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 14px;
+  height: 34px;             /* 固定高度，与平台 tab 统一（emoji 字形高度不同） */
+  padding: 0 14px;
   border-radius: 18px;
   border: 1.5px solid var(--color-accent);
   font-size: 13px;
@@ -395,6 +396,10 @@ async function handleLogout() {
   white-space: nowrap;
   transition: all 0.15s;
   flex: none;
+}
+.overview-icon {
+  font-size: 15px;   /* 与平台 tab 图标同尺寸，按钮高度一致 */
+  line-height: 1;
 }
 .overview-tab:hover {
   background: var(--bg-card-hover);

@@ -29,17 +29,23 @@ const props = defineProps({
   sparkline: { type: Array, default: () => [] },
 })
 
-const total = useCountUp(props.stats.total ?? 0)
-const platformCount = useCountUp(props.stats.platformCount ?? 0)
-const healthy = useCountUp(props.stats.healthy ?? 0)
-const totalHeat = useCountUp(props.stats.totalHeat ?? 0)
-const addedToday = useCountUp(props.stats.addedToday ?? 0)
+const total = useCountUp(() => props.stats.total ?? 0)
+const platformCount = useCountUp(() => props.stats.platformCount ?? 0)
+const healthy = useCountUp(() => props.stats.healthy ?? 0)
+const totalHeat = useCountUp(() => props.stats.totalHeat ?? 0)
+const addedToday = useCountUp(() => props.stats.addedToday ?? 0)
+
+function fmtLarge(n) {
+  if (n >= 100000000) return (n / 100000000).toFixed(1) + '亿'
+  if (n >= 10000) return (n / 10000).toFixed(1) + '万'
+  return String(n)
+}
 
 const cells = computed(() => [
   { key: 'total', label: '今日热点', display: total.value },
   { key: 'platform', label: '接入平台', display: platformCount.value },
   { key: 'healthy', label: '源正常', display: healthy.value, tone: 'ok' },
-  { key: 'heat', label: '总热度', display: totalHeat.value },
+  { key: 'heat', label: '总热度', display: fmtLarge(totalHeat.value) },
   { key: 'added', label: '今日新增', display: addedToday.value, tone: 'heat' },
 ])
 

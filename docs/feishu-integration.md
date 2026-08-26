@@ -2,6 +2,8 @@
 
 实现位于 `myapp/services/feishu.py`。接收人 `FEISHU_USER_ID` 从 `.env`（`settings.FEISHU_USER_ID`）读取，不硬编码在源码。
 
+> ⚠️ **2026-08-26 起飞书推送已暂时移出采集链路**（`run_refresh` 只采集）。`push_report()`（热点速报）/ `push_news_digest()`（每日要闻）仍可手动调用（`manage.py news_digest --push`）。
+
 ## 环境
 
 - lark-cli v1.0.56 已配置（npm 注册表可能超时，更新不成功不影响使用）

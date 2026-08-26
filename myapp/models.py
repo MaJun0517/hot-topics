@@ -17,6 +17,16 @@ class Platform(models.Model):
         default=DisplayType.RANKED,
         verbose_name='展示方式',
     )
+    class Category(models.TextChoices):
+        HOT = 'hot', '热榜'
+        NEWS = 'news', '资讯'
+    category = models.CharField(
+        max_length=10,
+        choices=Category.choices,
+        default=Category.HOT,
+        verbose_name='分类',
+        help_text='hot=热榜模块, news=资讯/新闻流模块',
+    )
     sort_order = models.IntegerField(default=0, verbose_name='排序')
     is_active = models.BooleanField(default=True, verbose_name='启用')
 
@@ -67,6 +77,49 @@ class HotArticle(models.Model):
         return self.title[:50]
 
 
+class NewsItem(models.Model):
+    """资讯流条目（无"热"概念的内容：RSS/新闻）。独立表，不进热榜查询。
+
+    与 HotArticle 语义不同：无 heat 概念，`heat_score` 是"借热度"（匹配热榜标题
+    的代理信号）；`ai_importance` 是 AI 精筛的重要度；`is_digest` 标记今日要闻。
+    """
+    title = models.CharField(max_length=300, verbose_name='标题')
+    content = models.TextField(blank=True, default='', verbose_name='正文/摘要')
+    source_url = models.URLField(max_length=500, unique=True, verbose_name='原文链接')
+    source_name = models.CharField(max_length=100, blank=True, default='', verbose_name='来源名')
+    class Category(models.TextChoices):
+        OFFICIAL = 'official', '官方新闻'
+        TECH = 'tech', '科技圈'
+    category = models.CharField(
+        max_length=10, blank=True, default='tech',
+        choices=Category.choices, verbose_name='新闻分类',
+    )
+    heat_score = models.IntegerField(default=0, verbose_name='借热热度')
+    ai_importance = models.IntegerField(default=0, verbose_name='AI重要度(1-10)')
+    ai_summary = models.TextField(blank=True, default='', verbose_name='AI摘要')
+    ai_reason = models.TextField(blank=True, default='', verbose_name='AI入选理由')
+    cluster_key = models.CharField(max_length=64, blank=True, default='', verbose_name='聚类键')
+    cluster_size = models.IntegerField(default=1, verbose_name='同事件篇数')
+    is_digest = models.BooleanField(default=False, verbose_name='是否入选今日要闻')
+    published_at = models.DateTimeField(null=True, blank=True, verbose_name='发布时间')
+    first_seen_at = models.DateTimeField(null=True, blank=True, verbose_name='首次收录时间')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='入库时间')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        ordering = ['-ai_importance', '-heat_score', '-published_at']
+        indexes = [
+            models.Index(fields=['is_digest', '-ai_importance']),
+            models.Index(fields=['-published_at']),
+            models.Index(fields=['cluster_key']),
+        ]
+        verbose_name = '资讯'
+        verbose_name_plural = '资讯'
+
+    def __str__(self):
+        return self.title[:50]
+
+
 class Source(models.Model):
     class SourceType(models.TextChoices):
         HOTLIST_PAGE = 'hotlist_page', '热榜页'
@@ -81,6 +134,15 @@ class Source(models.Model):
     )
     platform = models.ForeignKey(
         Platform, on_delete=models.CASCADE, related_name='sources', verbose_name='展示平台',
+    )
+    class NewsCategory(models.TextChoices):
+        OFFICIAL = 'official', '官方新闻'
+        TECH = 'tech', '科技圈'
+    news_category = models.CharField(
+        max_length=10, blank=True, default='tech',
+        choices=NewsCategory.choices,
+        verbose_name='新闻分类',
+        help_text='仅 news 分类平台下的源有效：official=官方权威新闻, tech=科技圈',
     )
     params = models.JSONField(default=dict, blank=True, verbose_name='参数')
     backend_chain = models.JSONField(default=list, blank=True, verbose_name='后端链优先级')

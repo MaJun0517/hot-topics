@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+import re
+
 import httpx
 import feedparser
 import yt_dlp
@@ -43,10 +45,38 @@ def _feed_urls(source) -> list[str]:
     return [u for u in urls if u]
 
 
-def fetch_feed(source, timeout: int = 30) -> list[CollectedItem]:
-    """抓取 RSS/Atom 订阅（params.urls 多 feed），单 feed 失败不中断其它。"""
+_GH_RELEASE_RE = re.compile(r'https?://github\.com/([^/]+)/([^/]+)/releases/tag/(.+)')
+
+
+def _gh_release_title(entry) -> str | None:
+    """GitHub releases.atom 标题是裸版本号（'v3.3.1'），重写为 '<repo> <tag>: <首个变更>'。"""
+    link = entry.get('link') or ''
+    m = _GH_RELEASE_RE.match(link)
+    if not m:
+        return None
+    repo = m.group(2)
+    tag = m.group(3)
+    summary = entry.get('summary') or ''
+    li = re.search(r'<li>([^<]*(?:<[^>]+>[^<]*)*)</li>', summary)
+    detail = re.sub(r'<[^>]+>', '', li.group(1)).strip() if li else ''
+    title = f'{repo} {tag}'
+    if detail:
+        title += f': {detail}'
+    return title[:200]
+
+
+def parse_feed_urls(
+    urls: list[str],
+    max_per_feed: int = _MAX_PER_FEED,
+    timeout: int = 30,
+) -> list[CollectedItem]:
+    """抓取多个 RSS/Atom URL，单 feed 失败隔离；agent_reach 与 rsshub 后端复用。
+
+    GitHub releases.atom 的条目标题是裸版本号，自动重写为可读标题。
+    """
     items: list[CollectedItem] = []
-    for url in _feed_urls(source):
+    for url in urls:
+        is_gh_release = '/releases.atom' in url
         try:
             r = httpx.get(url, timeout=timeout, follow_redirects=True,
                           headers={'User-Agent': _DEFAULT_UA})
@@ -54,11 +84,15 @@ def fetch_feed(source, timeout: int = 30) -> list[CollectedItem]:
             parsed = feedparser.parse(r.content)
         except Exception:  # noqa: BLE001 — 单 feed 失败隔离
             continue
-        for entry in parsed.entries[:_MAX_PER_FEED]:
+        for entry in parsed.entries[:max_per_feed]:
             title = (entry.get('title') or '').strip()
             link = (entry.get('link') or '').strip()
             if not title or not link:
                 continue
+            if is_gh_release:
+                better = _gh_release_title(entry)
+                if better:
+                    title = better
             items.append(CollectedItem(
                 title=title[:200],
                 url=link,
@@ -67,6 +101,11 @@ def fetch_feed(source, timeout: int = 30) -> list[CollectedItem]:
                 published_at=_rss_dt(entry.get('published_parsed')),
             ))
     return items
+
+
+def fetch_feed(source, timeout: int = 30) -> list[CollectedItem]:
+    """抓取 RSS/Atom 订阅（params.urls 多 feed），单 feed 失败不中断其它。"""
+    return parse_feed_urls(_feed_urls(source), timeout=timeout)
 
 
 def fetch_youtube(source, timeout: int = 30) -> list[CollectedItem]:

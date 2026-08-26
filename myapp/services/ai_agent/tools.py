@@ -10,7 +10,7 @@ import httpx
 from django.db.models import Q
 from django.utils import timezone
 
-from myapp.models import HotArticle, Source
+from myapp.models import HotArticle, NewsItem, Source
 from myapp.services import ingest
 
 
@@ -18,6 +18,12 @@ def _serialize_article(a) -> dict:
     return {'id': a.id, 'title': a.title, 'platform': a.platform.slug,
             'heat': a.heat_score, 'hot_level': a.hot_level, 'summary': a.summary[:200],
             'url': a.source_url, 'keywords': a.ai_keywords or []}
+
+
+def _serialize_news(n) -> dict:
+    return {'id': n.id, 'title': n.title, 'source': n.source_name, 'url': n.source_url,
+            'importance': n.ai_importance, 'summary': n.ai_summary,
+            'cluster_size': n.cluster_size, 'published_at': n.published_at}
 
 
 def query_hot_topics(platform=None, keyword=None, heat_min=0, days=None, sort='-heat_score', page=1, page_size=10) -> dict:
@@ -34,6 +40,28 @@ def query_hot_topics(platform=None, keyword=None, heat_min=0, days=None, sort='-
     start = (max(int(page), 1) - 1) * int(page_size)
     items = list(qs[start:start + int(page_size)])
     return {'count': len(items), 'page': page, 'items': [_serialize_article(a) for a in items]}
+
+
+def get_news_digest(top_n=12) -> dict:
+    """今日要闻：NewsItem.is_digest 按 AI 重要度排序。"""
+    items = NewsItem.objects.filter(is_digest=True) \
+        .order_by('-ai_importance', '-heat_score')[:int(top_n)]
+    return {'count': len(items), 'items': [_serialize_news(n) for n in items]}
+
+
+def query_news(keyword=None, source=None, days=None, sort='-ai_importance', page=1, page_size=10) -> dict:
+    """查询资讯流（NewsItem），支持按关键词/来源/最近N天过滤。"""
+    qs = NewsItem.objects.all()
+    if keyword:
+        qs = qs.filter(Q(title__icontains=keyword) | Q(content__icontains=keyword))
+    if source:
+        qs = qs.filter(source_name__icontains=source)
+    if days:
+        qs = qs.filter(published_at__gte=timezone.now() - timedelta(days=days))
+    qs = qs.order_by(sort)
+    start = (max(int(page), 1) - 1) * int(page_size)
+    items = list(qs[start:start + int(page_size)])
+    return {'count': len(items), 'page': page, 'items': [_serialize_news(n) for n in items]}
 
 
 def get_rising_topics(days=6, top_n=20) -> dict:

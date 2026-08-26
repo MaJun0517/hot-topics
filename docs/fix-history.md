@@ -1,5 +1,53 @@
 # 已知问题 & 修复记录
 
+## 2026-08-26 采集链路精简：移除 AI 关键字/情感分析
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 热榜 AI 关键词覆盖仅 13%（只分析每平台 top10） | `analyze_all` 按 `PLATFORM_TOP_N=10` 分析 | **从采集链路移除 AI 关键字/情感分析**（`run_refresh` 不再调 `analyze_all`，只管采集）；已清空现有 `ai_keywords/ai_sentiment` 数据，待重新设计；手动 `analyze_hot`/`/api/analyze/` 仍可用 |
+| 一键采集触发飞书推送 | `run_refresh` 末尾调 `push_report` | **飞书推送暂时关闭**（`run_refresh` 只采集），`push_report`/`push_news_digest` 仍可手动调用 |
+
+## 2026-08-26 科技板块整体移除，新闻只保留官方权威
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 科技板块与抖音热榜覆盖重叠 | 抖音热榜已覆盖科技/趋势类热点，独立科技新闻冗余 | **删除全部科技源**（媒体 36氪/少数派/阮一峰/知乎RSS/IT之家/InfoQ + AI 企业 OpenAI/DeepSeek/Anthropic/DeepMind + GitHub 组织开源），新闻模块只保留官方权威 4 源（央视/凤凰/联合早报/财新）；前端/飞书移除科技要闻区块，`NewsItem` 科技行清理 |
+
+## 2026-08-26 科技圈扩源：AI 企业官方资讯（移除 GitHub）
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| GitHub release 版本号标题无意义（"v0.32.15"） | releases.atom 标题就是版本 tag，可读性差 | **移除 rss-github-ai**（源停用 + 残留清理），GitHub 项目动态不作要闻 |
+| 科技圈缺 AI 企业一手资讯 | 只有媒体文章源 | **新增 Anthropic + Google DeepMind**（RSSHub `/anthropic/news`、直连 `deepmind.google/blog/rss.xml`），加原有 OpenAI/DeepSeek 共 4 家 AI 企业；Cohere 博客更新不频繁已移除；Kimi 无官方 RSS/RSSHub 路由未接入 |
+| AI 企业源混入 API 文档噪音（DeepSeek 的 feed 全是 `api-docs.deepseek.com/guides/` 指南页，用户视为没用） | 官方 feed 把文档更新当"新闻" | **产品为主过滤**：AI 企业源（OpenAI/DeepSeek/Anthropic/DeepMind）标题含 api/beta/指南/文档/教程 等关键词 或 URL 属 `/guides/`/`/docs/`/`api-docs.` → 丢弃；LLM 打分提示词加"产品为主"原则（新产品/模型/开源/定价调整优先，文档/指南低分） |
+| 组织开源动态缺失（GitHub org `.atom` 返回 0） | GitHub 不提供组织级活动 feed | **按组织建源**：deepseek-ai/openai/anthropics 三组织的关键仓库 `releases.atom` 合并（rss-github-*）；`agent_reach` 把裸版本号标题改写为 `<repo> <tag>: 首个变更`（如 `openai-python v3.3.1: deps: update dependencies`） |
+| 科技要闻被官方挤空（候选 cap 40 被高借热官方占满，科技候选不足 6） | 候选按全局热度排序，官方霸榜 | **候选按分类各取 cap//2**（官方 20 + 科技 20），保证科技候选足够入选要闻 |
+| 候选 cap 40 导致部分源内容被丢弃（DeepSeek/Cohere 采集到但没入库） | `ai_select` 只保存 top-40 候选簇 | **入库与精筛解耦**：所有簇代表篇全量入库（资讯流完整），仅 top-40 候选做 LLM 打分、每分类 top-6 入选要闻 |
+
+## 2026-08-26 今日要闻重构：官方 + 科技双区块
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 今日要闻选错（科技评测当新闻） | 只有科技源（少数派/阮一峰等），无官方权威新闻；AI 精筛把技术文章评高分 | **新增 4 个官方源**（央视/凤凰/联合早报/财新，RSSHub 路由实测可用）；`Source.news_category` + `NewsItem.category`（official/tech）；要闻**按分类独立取前 6**（官方要闻 + 科技要闻两个区块），`/api/news/digest/` 返回 `{official, tech}` |
+| 旧源残留污染资讯流（RSS 资讯 9 + RSS 2） | 已停用的旧合并源 + 迁移 backfill 遗留，source_name 旧 | 已删除，NewsItem 现只含官方/科技真实源数据 |
+| 弱源/无源/垃圾平台冗余 | 头条/知乎 anysearch 兜底质量差、油管被墙、小红书/央视无源、兜底旧关键词源垃圾 | **已删除 6 个平台**（含级联源+文章），热榜仅剩微博/百度/抖音/B站；seed 同步，重跑不重建 |
+
+| 平台排序冲突（小红书/知乎同 sort4、抖音/央视同 sort5）+ 首页热榜网格混入 news 平台 | 小红书/央视是历史遗留平台不在 seed；RSS/兜底已迁 NewsItem 表仍占热榜网格 | seed_platforms 补入小红书/央视并唯一化 sort_order（hot 1-9 / news 10-11）；HomeView `platformCards` 只取 `category==='hot'` 平台 |
+
+## 2026-08-26 新闻模块：HOT/NEWS 分类 + 采集漏斗 + RSSHub/Playwright
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| RSS/资讯无热度概念，塞进 HotArticle 只能 heat=0 垫底 | 资讯与热榜语义错位、数据被污染 | **平台按 `Platform.category`(hot/news) 分流**；资讯进独立 `NewsItem` 表（无热度语义，`heat_score`=借热度代理信号），热榜表不再混入 |
+| 新闻信息量大、无法筛选 | 无产品形态 | **新闻采集漏斗**（`services/news.py`）：采集→硬过滤→去重→借热度(匹配热榜标题)→聚类(关键词 Jaccard)→AI精筛(cap 40,一次LLM)→每日要闻；`fetch_news`/`news_digest` 命令 + `/api/news/`、`/api/news/digest/`、`/api/news/sources/` API |
+| 48h 新鲜度窗口把合法内容全滤掉（少数派 Matrix 滞后 2-5 天） | RSSHub `/sspai/matrix` 是精选内容，发布时间偏旧 | 新鲜度窗口与保留窗口对齐为 7 天（`NEWS_FRESHNESS_HOURS=168`），筛龄交给 AI 精筛 + 排序 + 保留裁剪 |
+| 聚类阈值过紧，同题不合并 | jieba topk=5 关键词集被描述性词稀释，Jaccard 偏低 | 聚类专用关键词改 topk=3（聚焦实体词）+ Jaccard≥0.5 |
+| AI 精筛 LLM 输出畸形/漏条 | 直接信任 LLM JSON | 一次调用让 LLM 给全部候选打分（1-10），`_parse_select_json` 容错（剥围栏/首尾大括号/逐条兜底），缺条用启发式（借热对数分位+簇数+新鲜度）补 |
+| 首页「各平台热榜」全空 | **前端既有 bug**：`platformCards` 用 `a.platform`(FK id) 分组却按 `p.slug` 查表 | 改按 `a.platform_slug` 分组（`HomeView.vue`） |
+| 抖音热榜爬不动（firecrawl 拿到整页「下载 APP」插屏；anysearch 兜底返回 chanmama 数据站垃圾，且 save_items 下榜删除把 50 条真实数据全清了） | 三因叠加：① **本地挂代理/梯子** → 抖音对境外 IP 弹插屏、热榜 XHR 根本不发起；② 抖音热榜接口字段改名 `hot_board_list`→`data.word_list`（配置过时）；③ playwright 后端用 `time.sleep` 轮询等待会阻塞事件循环，`on('response')` 处理器不触发 | ① 采集时勿挂代理（用户关梯子后 XHR 正常发起）；② `item_key` 改为 `data.word_list`（51 条真实热榜，热度 `hot_value`）；③ 改用 `page.wait_for_timeout` 泵事件循环；后端补真实 Chrome UA（默认 UA 带 HeadlessChrome 标识会被反爬识别）；**移除 anysearch 兜底**（垃圾比空更糟） |
+| RSSHub `/36kr/news/latest` 503、`/zhihu/hotlist` 404 | 上游路由不稳/版本路由名不同 | 每源 chain 保留 `agent_reach` 直连原始 feed 兜底，rsshub 失败自动降级 |
+| 知乎 Playwright 登录会话 | 需手动登录一次 + 小号风控 | `manage.py login_session zhihu-hot` 生成 `sessions/zhihu-hot.json`，无会话时静默降级 anysearch |
+
 ## 2026-08-25 采集链路优化：4 后端全部投入使用
 
 | 问题/改动 | 根因/说明 | 修复/状态 |
@@ -26,7 +74,7 @@
 | 首页/采集页「上升话题」区块常空且冗余 | 依赖最近 6h 采集 + ≥50% 热度环比 | 已从首页与采集页移除（后端 `detect_rising_topics` 保留，未删） |
 | 无聚合首页，`/` 即平台页 | 平台标签在顶栏、`/` 直接显示单平台内容 | 重做聚合首页：数据概览条 + 今日跨平台最热 + 各平台热榜 + AI 趋势解读；平台内容独立为 `/platform/:slug`（PlatformView），顶栏加「热点总览」标签 |
 | 平台页标题重复 | 顶栏标题「平台热榜」+ 页内「平台 热榜」 | 顶栏标题显示当前平台名（如「百度 热榜」），页内标题删除 |
-| `test_ai_chart` 环境性失败 | `.env` 配了 `DEEPSEEK_API_KEY` 时图表 LLM 成功，不打兜底 WARNING，`assertLogs` 断言失败 | 非代码问题：测试环境去掉 key 即通过 |
+| `test_ai_chart` 环境性失败 | `.env` 配了 `DEEPSEEK_API_KEY` 时图表 LLM 成功，不打兜底 WARNING，`assertLogs` 断言失败 | 测试加 `override_settings(DEEPSEEK_API_KEY='')` 强制走兜底路径 → 环境无关，167 测试全绿 |
 
 ## 2026-08-25 P2/P3 工作台 & 前端重构
 

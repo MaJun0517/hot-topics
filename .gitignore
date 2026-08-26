@@ -50,6 +50,9 @@ feishu_report.md
 # AI 报告导出临时文件
 tmp_reports/
 
+# Playwright 登录会话（含敏感 cookie，不入库）
+sessions/
+
 # 测试
 .coverage
 htmlcov/

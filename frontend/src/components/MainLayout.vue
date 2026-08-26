@@ -19,6 +19,9 @@
         <router-link to="/" class="nav-item" @click="closeSidebar">
           <span class="nav-icon">🏠</span><span class="nav-label">热点浏览</span>
         </router-link>
+        <router-link to="/news" class="nav-item" @click="closeSidebar">
+          <span class="nav-icon">📰</span><span class="nav-label">今日要闻</span>
+        </router-link>
         <router-link to="/ai" class="nav-item" @click="closeSidebar">
           <span class="nav-icon">🤖</span><span class="nav-label">AI 工作台</span>
         </router-link>
@@ -55,7 +58,7 @@
         <div class="topbar-platforms">
           <div class="topbar-tabs">
             <button
-              v-if="['home', 'platform'].includes(route.name)"
+              v-if="['home', 'platform', 'news'].includes(route.name)"
               class="overview-tab"
               :class="{ active: route.name === 'home' }"
               @click="router.push('/')"
@@ -63,12 +66,20 @@
               🔥 热点总览
             </button>
             <PlatformTabs
-              v-if="['home', 'platform'].includes(route.name)"
-              :platforms="platforms"
+              v-if="['home', 'platform', 'news'].includes(route.name)"
+              :platforms="hotPlatforms"
               :active-slug="route.name === 'platform' ? String(route.params.slug || '') : ''"
               compact
               @select="onPlatformSelect"
             />
+            <button
+              v-if="['home', 'platform', 'news'].includes(route.name)"
+              class="overview-tab"
+              :class="{ active: route.name === 'news' }"
+              @click="router.push('/news')"
+            >
+              📰 要闻
+            </button>
           </div>
         </div>
       </header>
@@ -127,11 +138,15 @@ function toggleSidebarCollapsed() {
 const TITLES = {
   home: '热点总览',
   platform: '平台热榜',
+  news: '今日要闻',
   'article-detail': '热点详情',
   'ai-workbench': 'AI 工作台',
   collection: '采集状态',
   'not-found': '页面未找到',
 }
+
+// 顶栏只展示热榜分类平台（news 平台归入 /news 要闻页）
+const hotPlatforms = computed(() => platforms.value.filter(p => p.category === 'hot'))
 
 const pageTitle = computed(() => {
   if (route.name === 'platform') {

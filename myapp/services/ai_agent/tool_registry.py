@@ -22,6 +22,20 @@ def get_rising_topics(days: int = 6, top_n: int = 20) -> dict:
 
 
 @tool
+def get_news_digest(top_n: int = 12) -> dict:
+    """获取今日要闻：AI 精筛的资讯（RSS/新闻），按重要度排序。"""
+    return tools.get_news_digest(top_n=top_n)
+
+
+@tool
+def query_news(keyword: str | None = None, source: str | None = None, days: int | None = None,
+               sort: str = '-ai_importance', page: int = 1, page_size: int = 10) -> dict:
+    """查询资讯流（RSS/新闻），支持按关键词/来源/最近N天过滤与重要度排序。"""
+    return tools.query_news(keyword=keyword, source=source, days=days,
+                            sort=sort, page=page, page_size=page_size)
+
+
+@tool
 def get_collection_status() -> dict:
     """读取各数据源最近采集状态与健康度。"""
     return tools.get_collection_status()
@@ -81,6 +95,8 @@ def export_report(format: str, platform: str | None = None, top_n: int = 50) -> 
 _TOOL_SPECS = {
     'query_hot_topics': 'read',
     'get_rising_topics': 'read',
+    'get_news_digest': 'read',          # 资讯：今日要闻
+    'query_news': 'read',               # 资讯：资讯流查询
     'get_collection_status': 'read',
     'get_trend_overview': 'read',
     'trigger_refresh': 'confirm_write',   # 写：刷新采集+推送 → 需确认
@@ -92,7 +108,8 @@ _TOOL_SPECS = {
     'export_report': 'confirm_write',     # 写：导出 Excel 报告文件 → 需确认
 }
 
-TOOLS = [query_hot_topics, get_rising_topics, get_collection_status, get_trend_overview,
+TOOLS = [query_hot_topics, get_rising_topics, get_news_digest, query_news,
+         get_collection_status, get_trend_overview,
          trigger_refresh, push_feishu, web_lookup, platform_search, rss_read, generate_chart,
          export_report]
 

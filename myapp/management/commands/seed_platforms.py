@@ -8,15 +8,15 @@ from django.core.management.base import BaseCommand
 from myapp.models import Platform
 
 PLATFORMS = [
-    {'name': '微博', 'slug': 'weibo', 'color': '#e6162d', 'icon': '💬', 'display_type': 'ranked', 'sort_order': 1},
-    {'name': '百度', 'slug': 'baidu', 'color': '#2932e1', 'icon': '🔎', 'display_type': 'ranked', 'sort_order': 2},
-    {'name': '头条', 'slug': 'toutiao', 'color': '#e5433b', 'icon': '📰', 'display_type': 'ranked', 'sort_order': 3},
-    {'name': '知乎', 'slug': 'zhihu', 'color': '#0084ff', 'icon': '🧠', 'display_type': 'ranked', 'sort_order': 4},
-    {'name': '抖音', 'slug': 'douyin', 'color': '#e94560', 'icon': '🎵', 'display_type': 'ranked', 'sort_order': 5},
-    {'name': 'B站', 'slug': 'bilibili', 'color': '#fb7299', 'icon': '📺', 'display_type': 'feed', 'sort_order': 6},
-    {'name': '油管', 'slug': 'youtube', 'color': '#ff7b72', 'icon': '▶️', 'display_type': 'feed', 'sort_order': 7},
-    {'name': 'RSS', 'slug': 'rss', 'color': '#ff6600', 'icon': '📡', 'display_type': 'feed', 'sort_order': 8},
-    {'name': '兜底', 'slug': 'fallback', 'color': '#64748b', 'icon': '🧩', 'display_type': 'feed', 'sort_order': 9},
+    # HOT 模块（顶栏标签 + 首页热榜网格），sort_order 唯一
+    # 已移除弱源/无源/垃圾平台：头条(anysearch 兜底)、知乎(反爬)、小红书/央视(无源)、
+    # 油管(被墙)、兜底(旧关键词源垃圾)
+    {'name': '微博', 'slug': 'weibo', 'color': '#e6162d', 'icon': '💬', 'display_type': 'ranked', 'category': 'hot', 'sort_order': 1},
+    {'name': '百度', 'slug': 'baidu', 'color': '#2932e1', 'icon': '🔎', 'display_type': 'ranked', 'category': 'hot', 'sort_order': 2},
+    {'name': '抖音', 'slug': 'douyin', 'color': '#e94560', 'icon': '🎵', 'display_type': 'ranked', 'category': 'hot', 'sort_order': 3},
+    {'name': 'B站', 'slug': 'bilibili', 'color': '#fb7299', 'icon': '📺', 'display_type': 'feed', 'category': 'hot', 'sort_order': 4},
+    # NEWS 模块（归入 /news 要闻页，不出现在热榜网格）
+    {'name': 'RSS', 'slug': 'rss', 'color': '#ff6600', 'icon': '📡', 'display_type': 'feed', 'category': 'news', 'sort_order': 5},
 ]
 
 

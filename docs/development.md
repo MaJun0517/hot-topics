@@ -39,20 +39,24 @@ cd frontend && npm run dev                                    # 前端（端口 
 ## 常用命令
 
 ```bash
-# 抓取最新热点（upsert + 下榜删除，保留仍在榜文章的 id 与 AI 分析）
+# 抓取热榜（微博/百度/抖音/B站，upsert + 下榜删除）
 .venv\Scripts\python.exe manage.py fetch_hot
-.venv\Scripts\python.exe manage.py fetch_hot --source weibo-hot
+.venv\Scripts\python.exe manage.py fetch_hot --source douyin-hot
 
-# AI 分析（jieba 关键词+情感，不含 LLM）
+# 新闻漏斗（官方源 → NewsItem + 每日要闻）
+.venv\Scripts\python.exe manage.py fetch_news
+.venv\Scripts\python.exe manage.py news_digest              # 重跑要闻精筛（不重采）
+.venv\Scripts\python.exe manage.py news_digest --push        # 同时推飞书
+
+# Playwright 登录会话（抖音/知乎等需登录的源；采集时勿挂代理/梯子）
+.venv\Scripts\python.exe manage.py login_session douyin-hot
+
+# 手动 AI 分析（jieba 关键词+情感，已移出采集链路；待重新设计）
 .venv\Scripts\python.exe manage.py analyze_hot
-# AI 分析 + LLM 趋势摘要（需 .env 配 AI_LLM_ENABLED=True + AI_LLM_API_KEY）
-.venv\Scripts\python.exe manage.py analyze_hot --all
-.venv\Scripts\python.exe manage.py analyze_hot --dry-run   # 预览不写库
+.venv\Scripts\python.exe manage.py analyze_hot --all        # 含 LLM 趋势摘要
 
-# 初始化平台配置（幂等）
+# 初始化平台/数据源（幂等）
 .venv\Scripts\python.exe manage.py seed_platforms
-
-# 初始化默认数据源（幂等，依赖 seed_platforms 先建平台）
 .venv\Scripts\python.exe manage.py seed_sources
 
 # Django shell / dbshell（-X utf8 避免 GBK 报错）
@@ -63,7 +67,7 @@ cd frontend && npm run dev                                    # 前端（端口 
 ## 测试 & 代码检查
 
 ```bash
-# 全部测试（139 个：模型 / API / 采集后端池 / 热榜解析 / 编排 upsert / 上升话题 / 源驱动 fetch / AI 工作台；1 个环境性失败 test_ai_chart，见 fix-history）
+# 全部测试（167 个：模型 / API / 采集后端池 / 热榜解析 / 编排 / 上升话题 / 新闻漏斗 / AI 工作台）
 .venv\Scripts\python.exe manage.py test myapp.tests
 
 # 单个测试类（如解析 likedCount 的"万"格式）

@@ -14,7 +14,10 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from myapp.models import Platform, HotArticle, Source, AiApproval, AiConversation, AiMessage, AiToolRun, AiUsage
+from myapp.models import (
+    Platform, HotArticle, NewsItem, Source,
+    AiApproval, AiConversation, AiMessage, AiToolRun, AiUsage,
+)
 from myapp.services import ingest
 from myapp.services.ai_agent.repo import (
     create_conversation,
@@ -31,6 +34,8 @@ from myapp.serializers import (
     PlatformSerializer,
     HotArticleListSerializer,
     HotArticleDetailSerializer,
+    NewsItemListSerializer,
+    NewsItemDetailSerializer,
     SourceStatusSerializer,
     RegisterSerializer,
     LoginSerializer,
@@ -188,6 +193,58 @@ class ArticleViewSet(viewsets.ReadOnlyModelViewSet):
         if self.action == 'list':
             return HotArticleListSerializer
         return HotArticleDetailSerializer
+
+
+# --------- News（资讯流）API ----------
+
+class NewsFilter(django_filters.FilterSet):
+    source = django_filters.CharFilter(field_name='source_name', lookup_expr='icontains')
+    digest = django_filters.BooleanFilter(field_name='is_digest')
+    category = django_filters.ChoiceFilter(field_name='category',
+                                           choices=NewsItem.Category.choices)
+
+    class Meta:
+        model = NewsItem
+        fields = ['source', 'digest', 'category']
+
+
+class NewsItemViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = NewsItem.objects.all()
+    serializer_class = NewsItemListSerializer
+    pagination_class = FlexiblePagination
+    filter_backends = [DjangoFilterBackend, QSearchFilter, filters.OrderingFilter]
+    filterset_class = NewsFilter
+    search_fields = ['title', 'content']
+    ordering_fields = ['ai_importance', 'heat_score', 'published_at', 'created_at']
+    ordering = ['-ai_importance', '-heat_score', '-published_at']
+
+    def get_serializer_class(self):
+        if self.action == 'list':
+            return NewsItemListSerializer
+        return NewsItemDetailSerializer
+
+
+@api_view(['GET'])
+def news_digest(request):
+    """今日要闻：按分类分组（官方要闻 / 科技要闻），各按 AI 重要度 + 借热度排序。"""
+    per_cat = int(request.query_params.get('per_category', 6))
+    digest = NewsItem.objects.filter(is_digest=True)
+    result = {}
+    for cat in ('official', 'tech'):
+        qs = digest.filter(category=cat) \
+            .order_by('-ai_importance', '-heat_score', '-published_at')[:per_cat]
+        result[cat] = NewsItemListSerializer(qs, many=True).data
+    return Response(result)
+
+
+@api_view(['GET'])
+def news_sources(request):
+    """新闻源统计：各 source_name 的分类/条数/最新发布时间。"""
+    from django.db.models import Count, Max
+    rows = (NewsItem.objects.values('source_name', 'category')
+            .annotate(cnt=Count('id'), latest=Max('published_at'))
+            .order_by('-cnt'))
+    return Response(list(rows))
 
 
 # --------- AI 趋势概览 ----------

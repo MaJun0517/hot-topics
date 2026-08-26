@@ -1,5 +1,5 @@
 """AI 图表工具测试"""
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from myapp.services.ai_agent.chart import validate_echarts_option, generate_chart
 
 
@@ -21,8 +21,10 @@ class ValidateEchartsOptionTest(TestCase):
 
 
 class GenerateChartTest(TestCase):
+    @override_settings(DEEPSEEK_API_KEY='')
     def test_returns_chart_shape(self):
-        with self.assertLogs('myapp.services.ai_agent.chart', level='WARNING'):  # 无 LLM 时兜底
+        # 强制无 DEEPSEEK_API_KEY → 走兜底柱状图 + WARNING 日志（环境无关）
+        with self.assertLogs('myapp.services.ai_agent.chart', level='WARNING'):
             result = generate_chart('近30天趋势')
         self.assertIn('_chart', result)
         self.assertIn('option', result['_chart'])

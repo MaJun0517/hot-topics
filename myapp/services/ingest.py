@@ -32,9 +32,10 @@ PLATFORM_TOP_N = 10
 # ---------- 抓取 ----------
 
 def _active_platforms(platform_slug: str | None = None) -> list[Platform]:
+    """热榜模块的启用平台（news 分类走新闻漏斗，不进热点分析）。"""
     if platform_slug:
         return list(Platform.objects.filter(slug=platform_slug, is_active=True))
-    return list(Platform.objects.filter(is_active=True))
+    return list(Platform.objects.filter(is_active=True, category='hot'))
 
 
 def save_items(items: list[CollectedItem], platform: Platform) -> tuple[int, int]:
@@ -92,8 +93,8 @@ def _collect_source(source: Source) -> tuple[list[CollectedItem], str | None]:
 
 
 def fetch_all(source_slug: str | None = None) -> dict:
-    """并发采集所有启用源，返回统计结果 dict（结构不变）。"""
-    sources = list(Source.objects.filter(is_active=True))
+    """并发采集所有启用的热榜源（news 分类源由 news.run_news_funnel 处理，不写 HotArticle）。"""
+    sources = list(Source.objects.filter(is_active=True, platform__category='hot'))
     if source_slug:
         sources = [s for s in sources if s.slug == source_slug]
 
@@ -254,18 +255,20 @@ def analyze_all(
 # ---------- 一键刷新 ----------
 
 def run_refresh() -> dict:
-    """一键刷新：抓取 → AI 分析(含 LLM) → 飞书推送。"""
-    fetch_result = fetch_all()
-    analyze_result = analyze_all(with_llm=True)
+    """一键刷新：抓取(热榜+新闻) → 新闻漏斗（仅采集，不推送）。
 
-    # 延迟导入避免加载 subprocess 逻辑开销
-    from myapp.services.feishu import push_report
-    feishu_msg = push_report()
+    AI 关键字/情感分析已从采集链路移除（2026-08-26，待重新设计）；
+    飞书推送也暂时关闭（push_report/push_news_digest 仍可手动调用）。
+    """
+    fetch_result = fetch_all()
+
+    # 新闻漏斗（news 分类源 → NewsItem + 每日要闻）
+    from myapp.services.news import run_news_funnel
+    news_result = run_news_funnel()
 
     return {
         'fetch': fetch_result,
-        'analyze': analyze_result,
-        'feishu': feishu_msg,
+        'news': news_result,
     }
 
 
@@ -284,8 +287,11 @@ def detect_rising_topics(
     cutoff = now - timedelta(hours=window_hours)
     scored: list[dict] = []
 
-    # 新上榜（窗口内首次出现）—— 直接计入
-    new_articles = HotArticle.objects.filter(first_seen_at__gte=cutoff).select_related('platform')
+    # 新上榜（窗口内首次出现）—— 直接计入（仅热榜模块）
+    new_articles = (
+        HotArticle.objects.filter(platform__category='hot', first_seen_at__gte=cutoff)
+        .select_related('platform')
+    )
     for a in new_articles:
         scored.append({
             'article': a, 'title': a.title, 'platform_slug': a.platform.slug,
@@ -295,7 +301,8 @@ def detect_rising_topics(
 
     # 升温（最近两条快照显著增长）—— 且不是新上榜重复
     existing_ids = {d['article'].pk for d in scored}
-    for a in HotArticle.objects.exclude(pk__in=existing_ids).prefetch_related('heat_snapshots'):
+    for a in (HotArticle.objects.filter(platform__category='hot')
+              .exclude(pk__in=existing_ids).prefetch_related('heat_snapshots')):
         snaps = list(a.heat_snapshots.order_by('-captured_at')[:2])
         if len(snaps) < 2:
             continue

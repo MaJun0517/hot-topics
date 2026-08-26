@@ -96,19 +96,20 @@ def _resolve_lark() -> tuple[str | None, str | None]:
     return node_exe, lark_run_js
 
 
-def push_report() -> str:
-    """构建并推送飞书速报，返回状态字符串"""
+def _send_markdown(text: str, filename: str = 'feishu_report.md') -> str:
+    """把 Markdown 内容写盘 + 经 lark-cli 发送到 FEISHU_USER_ID，返回状态字符串。
+
+    从 push_report 抽出，供热点速报与新闻要闻复用同一发送链路。
+    """
     user_id = settings.FEISHU_USER_ID
     if not user_id:
         return '未配置 FEISHU_USER_ID，跳过飞书推送'
 
-    report_text = build_report()
-
     # 保存到 logs 目录（方便排查），不污染项目根
     logs_dir = settings.BASE_DIR / 'logs'
     logs_dir.mkdir(exist_ok=True)
-    report_path = logs_dir / 'feishu_report.md'
-    report_path.write_text(report_text, encoding='utf-8')
+    report_path = logs_dir / filename
+    report_path.write_text(text, encoding='utf-8')
 
     node_exe, lark_run_js = _resolve_lark()
     if not node_exe or not lark_run_js:
@@ -145,7 +146,7 @@ def push_report() -> str:
         result = subprocess.run(
             [node_exe, lark_run_js, 'im', '+messages-send',
              '--user-id', user_id,
-             '--markdown', report_text],
+             '--markdown', text],
             capture_output=True, text=True, encoding='utf-8',
             errors='replace', timeout=30,
         )
@@ -156,3 +157,35 @@ def push_report() -> str:
     except Exception as e:
         err_detail = '; '.join(errors) if errors else str(e)[:200]
         return f'飞书推送失败: {err_detail}'
+
+
+def push_report() -> str:
+    """构建并推送飞书热点速报，返回状态字符串"""
+    return _send_markdown(build_report(), 'feishu_report.md')
+
+
+def build_news_digest_report() -> str:
+    """生成飞书每日要闻 Markdown（官方权威新闻）。"""
+    from myapp.models import NewsItem
+    today_str = datetime.now().strftime('%Y年%m月%d日')
+    lines = [f'📰 每日要闻 ({today_str})', '']
+    items = NewsItem.objects.filter(is_digest=True) \
+        .order_by('-ai_importance', '-heat_score')[:12]
+    if not items:
+        lines.append('今日暂无要闻。')
+    else:
+        lines.append('**🏛 官方要闻**')
+        for i, n in enumerate(items, 1):
+            heat_part = f'  借热 {_format_heat(n.heat_score)}' if n.heat_score else ''
+            cluster_part = f'  ({n.cluster_size}篇同题)' if n.cluster_size > 1 else ''
+            lines.append(f'{i}. [{n.title}]({n.source_url})  [{n.source_name}]{cluster_part}{heat_part}')
+            if n.ai_summary:
+                lines.append(f'   > {n.ai_summary[:120]}')
+    lines.append('---')
+    lines.append('⚡ 官方权威新闻聚合 | 自动采集 + AI 精筛')
+    return '\n'.join(lines)
+
+
+def push_news_digest() -> str:
+    """构建并推送飞书每日要闻，返回状态字符串"""
+    return _send_markdown(build_news_digest_report(), 'feishu_news_digest.md')

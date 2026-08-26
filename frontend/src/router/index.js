@@ -27,6 +27,11 @@ const routes = [
     component: () => import('../views/CollectionView.vue'),
   },
   {
+    path: '/news',
+    name: 'news',
+    component: () => import('../views/NewsView.vue'),
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('../views/NotFoundView.vue'),

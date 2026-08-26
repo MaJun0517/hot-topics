@@ -129,7 +129,12 @@ def analyze_sentiment(title: str, summary: str = '') -> str:
 
 # ---- LLM 热点摘要生成 ----
 
-async def _call_llm(prompt: str) -> str | None:
+async def _call_llm(
+    prompt: str,
+    max_tokens: int = 300,
+    system_prompt: str | None = None,
+    temperature: float = 0.7,
+) -> str | None:
     """调用 LLM API 生成文本"""
     if not _llm_enabled():
         return None
@@ -143,12 +148,12 @@ async def _call_llm(prompt: str) -> str | None:
         'messages': [
             {
                 'role': 'system',
-                'content': '你是一个中文热点趋势分析助手。请用简洁专业的语言回复，控制在一段话以内。',
+                'content': system_prompt or '你是一个中文热点趋势分析助手。请用简洁专业的语言回复，控制在一段话以内。',
             },
             {'role': 'user', 'content': prompt},
         ],
-        'max_tokens': 300,
-        'temperature': 0.7,
+        'max_tokens': max_tokens,
+        'temperature': temperature,
     }
 
     try:
@@ -165,11 +170,19 @@ async def _call_llm(prompt: str) -> str | None:
         return None
 
 
-def call_llm_sync(prompt: str) -> str | None:
+def call_llm_sync(
+    prompt: str,
+    max_tokens: int = 300,
+    system_prompt: str | None = None,
+    temperature: float = 0.7,
+) -> str | None:
     """同步包装器，供 Django 管理命令使用"""
     import asyncio
     try:
-        return asyncio.run(_call_llm(prompt))
+        return asyncio.run(_call_llm(
+            prompt, max_tokens=max_tokens,
+            system_prompt=system_prompt, temperature=temperature,
+        ))
     except Exception as e:
         logger.warning(f'LLM sync call failed: {e}')
         return None

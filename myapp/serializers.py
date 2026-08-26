@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from myapp.models import Platform, HotArticle, Source, AiConversation, AiMessage
+from myapp.models import Platform, HotArticle, NewsItem, Source, AiConversation, AiMessage
 
 
 # --------- Auth Serializers ----------
@@ -54,7 +54,8 @@ class UserSerializer(serializers.ModelSerializer):
 class PlatformSerializer(serializers.ModelSerializer):
     class Meta:
         model = Platform
-        fields = ['id', 'name', 'slug', 'color', 'icon', 'display_type', 'sort_order', 'is_active']
+        fields = ['id', 'name', 'slug', 'color', 'icon', 'display_type', 'category',
+                  'sort_order', 'is_active']
 
 
 class HotArticleListSerializer(serializers.ModelSerializer):
@@ -92,6 +93,25 @@ class HotArticleDetailSerializer(HotArticleListSerializer):
             {'captured_at': s.captured_at.isoformat(), 'heat': s.heat}
             for s in snaps
         ][::-1]  # 时间正序
+
+
+# --------- News（资讯流） ----------
+
+
+class NewsItemListSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NewsItem
+        fields = [
+            'id', 'title', 'source_url', 'source_name', 'category',
+            'heat_score', 'ai_importance', 'ai_summary', 'ai_reason',
+            'cluster_key', 'cluster_size', 'is_digest',
+            'published_at', 'created_at',
+        ]
+
+
+class NewsItemDetailSerializer(NewsItemListSerializer):
+    class Meta(NewsItemListSerializer.Meta):
+        fields = NewsItemListSerializer.Meta.fields + ['content', 'first_seen_at']
 
 
 # --------- Source 状态（采集状态页） ----------

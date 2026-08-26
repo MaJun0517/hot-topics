@@ -24,13 +24,14 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getPlatforms, getArticles } from '../api'
 import ArticleList from '../components/ArticleList.vue'
 import FeedGrid from '../components/FeedGrid.vue'
 import TrendSidebar from '../components/TrendSidebar.vue'
 
 const route = useRoute()
+const router = useRouter()
 const PAGE_SIZE = 10
 
 const slug = computed(() => String(route.params.slug || ''))
@@ -108,6 +109,15 @@ onMounted(async () => {
 })
 
 watch(slug, fetchArticles)
+
+// news 分类平台的内容在 NewsItem 表（资讯流），不在热榜 → 归入 /news 要闻页
+watch(
+  currentPlatform,
+  p => {
+    if (p?.category === 'news') router.replace('/news')
+  },
+  { immediate: true },
+)
 </script>
 
 <style scoped>

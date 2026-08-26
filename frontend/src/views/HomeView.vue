@@ -22,6 +22,28 @@
           <div v-else class="empty">暂无热点数据，运行「一键采集」抓取</div>
         </section>
 
+        <!-- 今日要闻（官方 + 科技两个区块） -->
+        <section class="home-section">
+          <div class="section-head news-head">
+            <h3 class="section-title">📰 今日要闻</h3>
+            <router-link to="/news" class="section-more">全部 ›</router-link>
+          </div>
+          <div v-if="digestHasItems" class="news-blocks">
+            <div v-for="blk in digestBlocks" :key="blk.key" v-show="blk.items.length" class="news-sub">
+              <h4 class="news-sub-title">{{ blk.title }}</h4>
+              <ol class="news-list">
+                <li v-for="n in blk.items.slice(0, 5)" :key="n.id" class="news-row">
+                  <span class="news-imp" :class="{ hi: n.ai_importance >= 8 }">{{ n.ai_importance }}</span>
+                  <a :href="n.source_url" target="_blank" rel="noopener" class="news-title">{{ n.title }}</a>
+                  <span class="news-src">{{ n.source_name }}</span>
+                  <span v-if="n.cluster_size > 1" class="news-cluster">{{ n.cluster_size }}篇同题</span>
+                </li>
+              </ol>
+            </div>
+          </div>
+          <div v-else class="empty">暂无资讯，运行「一键采集」后这里会出现每日要闻</div>
+        </section>
+
         <!-- 各平台热榜 -->
         <section class="home-section">
           <div class="section-head">
@@ -59,7 +81,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
-import { getPlatforms, getArticles } from '../api'
+import { getPlatforms, getArticles, getNewsDigest } from '../api'
 import StatsStrip from '../components/StatsStrip.vue'
 import TrendSidebar from '../components/TrendSidebar.vue'
 
@@ -68,8 +90,15 @@ const router = useRouter()
 const platforms = ref([])
 const sources = ref([])
 const globalArticles = ref([])
+const newsDigest = ref({ official: [], tech: [] })
 const totalCount = ref(0)
 const loaded = ref(false)
+
+// 今日要闻（官方权威新闻；科技板块已移除，与抖音热榜覆盖重叠）
+const digestBlocks = computed(() => [
+  { key: 'official', title: '🏛 官方要闻', items: newsDigest.value.official || [] },
+])
+const digestHasItems = computed(() => digestBlocks.value.some(b => b.items.length))
 
 const stats = computed(() => ({
   total: totalCount.value,
@@ -82,13 +111,18 @@ const stats = computed(() => ({
 const hotList = computed(() => globalArticles.value.slice(0, 10))
 
 // 按平台分组（每个平台取前 5），未命中平台展示为空卡
+// 注意：按 platform_slug 分组（platform 字段是 FK id，不能与 p.slug 对上）
+// 只显示 hot 分类平台——news 平台（RSS/兜底）数据在 NewsItem 表，不占热榜网格
 const platformCards = computed(() => {
   const map = {}
   for (const a of globalArticles.value) {
-    if (!map[a.platform]) map[a.platform] = []
-    if (map[a.platform].length < 5) map[a.platform].push(a)
+    const slug = a.platform_slug || a.platform
+    if (!map[slug]) map[slug] = []
+    if (map[slug].length < 5) map[slug].push(a)
   }
-  return platforms.value.map(p => ({ ...p, items: map[p.slug] || [] }))
+  return platforms.value
+    .filter(p => p.category === 'hot')
+    .map(p => ({ ...p, items: map[p.slug] || [] }))
 })
 
 function platformName(slug) {
@@ -137,6 +171,10 @@ onMounted(async () => {
   } finally {
     loaded.value = true
   }
+  try {
+    const d = (await getNewsDigest()) || {}
+    newsDigest.value = { official: d.official || [], tech: d.tech || [] }
+  } catch { /* 要闻为空不阻塞 */ }
 })
 </script>
 
@@ -235,6 +273,94 @@ onMounted(async () => {
   text-align: right;
   font-size: 13px;
   font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* 今日要闻 */
+.news-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.section-more {
+  font-size: 12px;
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.news-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.news-sub-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin: 0 0 8px;
+}
+.news-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--bg-card);
+}
+.news-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-color);
+  transition: background 0.15s;
+}
+.news-row:last-child {
+  border-bottom: none;
+}
+.news-row:hover {
+  background: var(--bg-card-hover);
+}
+.news-imp {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--bg-primary);
+  color: var(--color-ai);
+}
+.news-imp.hi {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.news-title {
+  flex: 1;
+  color: var(--text-primary);
+  font-size: 14px;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.news-title:hover {
+  color: var(--color-accent);
+}
+.news-src {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-primary);
+  padding: 1px 8px;
+  border-radius: 8px;
+}
+.news-cluster {
+  flex: none;
+  font-size: 11px;
   color: var(--text-secondary);
 }
 

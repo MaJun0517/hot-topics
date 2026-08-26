@@ -17,6 +17,17 @@
 | /api/auth/logout/ | POST | Token | 退出 |
 | /api/auth/me/ | GET | Token | 当前用户信息 |
 
+### 新闻模块（资讯流 / 每日要闻）
+
+| 端点 | 方法 | 认证 | 说明 |
+|------|------|------|------|
+| /api/news/ | GET | 无 | 资讯流分页（`?source=`来源名 icontains、`?digest=true`、`?category=official\|tech`、`?q=`、`?ordering=`） |
+| /api/news/<id>/ | GET | 无 | 资讯详情（含 content/first_seen_at） |
+| /api/news/digest/ | GET | 无 | 今日要闻，按分类分组返回 `{official: [...], tech: [...]}`（各取前 `?per_category=` 默认 6） |
+| /api/news/sources/ | GET | 无 | 新闻源统计（source_name + category + cnt + latest） |
+
+> 平台列表 `/api/platforms/` 新增 `category` 字段（`hot`/`news`），前端据此分流渲染（热榜 tab vs 要闻）。`/platform/rss` 等 news 分类平台页前端会重定向到 `/news`。
+
 ### AI 工作台（匿名可用，登录可选）
 
 | 端点 | 方法 | 说明 |
@@ -34,7 +45,7 @@
 
 > 未登录（无 Token）请求落到 `guest` 用户作用域；`/api/articles/<id>/` 详情含 `heat_trajectory`（热度轨迹）。
 
-分页默认 page_size=10（`page_size` 参数可调，上限 100）。文章列表支持 `?platform=`、`?q=`（标题/摘要搜索）、`?ordering=`（heat_score/published_at/created_at）。
+分页默认 page_size=10（`page_size` 参数可调，上限 100）。文章列表支持 `?platform=`、`?q=`（标题/摘要搜索）、`?ordering=`（heat_score/published_at/created_at）。资讯列表支持 `?source=`（来源名）、`?digest=`、`?q=`、`?ordering=`（ai_importance/heat_score/published_at）。
 
 ## /api/trends/ 响应结构
 

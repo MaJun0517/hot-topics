@@ -11,6 +11,8 @@ from myapp.services.collectors.agent_reach import AgentReachBackend
 from myapp.services.collectors.crawl4ai import Crawl4AIBackend
 from myapp.services.collectors.firecrawl import FirecrawlBackend
 from myapp.services.collectors.public_api import PublicApiBackend
+from myapp.services.collectors.rsshub import RssHubBackend
+from myapp.services.collectors.playwright import PlaywrightBackend
 from myapp.models import Source
 
 BACKEND_REGISTRY: dict[str, type[BaseBackend]] = {
@@ -19,6 +21,8 @@ BACKEND_REGISTRY: dict[str, type[BaseBackend]] = {
     'crawl4ai': Crawl4AIBackend,
     'firecrawl': FirecrawlBackend,
     'public_api': PublicApiBackend,
+    'rsshub': RssHubBackend,
+    'playwright': PlaywrightBackend,
 }
 
 

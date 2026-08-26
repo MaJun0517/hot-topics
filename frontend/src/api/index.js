@@ -51,6 +51,27 @@ export const authAPI = {
   },
 }
 
+// --------- News（资讯流）APIs ---------
+
+export function getNews(params = {}) {
+  const query = {}
+  if (params.digest) query.digest = params.digest
+  if (params.source) query.source = params.source
+  if (params.q) query.q = params.q
+  if (params.page) query.page = params.page
+  if (params.page_size) query.page_size = params.page_size
+  if (params.ordering) query.ordering = params.ordering
+  return api.get('/news/', { params: query }).then(r => r.data)
+}
+
+export function getNewsDigest() {
+  return api.get('/news/digest/').then(r => r.data)
+}
+
+export function getNewsSources() {
+  return api.get('/news/sources/').then(r => r.data)
+}
+
 // --------- Refresh API ---------
 
 export function refreshData() {

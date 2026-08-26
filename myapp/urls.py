@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 from myapp.views import (
     PlatformViewSet,
     ArticleViewSet,
+    NewsItemViewSet,
     register,
     login,
     logout,
@@ -11,6 +12,8 @@ from myapp.views import (
     analyze_articles,
     collection_status,
     trend_overview,
+    news_digest,
+    news_sources,
     ai_conversations,
     ai_conversation_detail,
     ai_messages,
@@ -24,6 +27,7 @@ from myapp.views import (
 router = DefaultRouter()
 router.register(r'platforms', PlatformViewSet, basename='platform')
 router.register(r'articles', ArticleViewSet, basename='article')
+router.register(r'news', NewsItemViewSet, basename='news')
 
 urlpatterns = [
     path('auth/register/', register, name='auth-register'),
@@ -34,6 +38,9 @@ urlpatterns = [
     path('analyze/', analyze_articles, name='analyze-articles'),
     path('collection-status/', collection_status, name='collection-status'),
     path('trends/', trend_overview, name='trend-overview'),
+    # 新闻（资讯流）— 显式 path 放 router.register 之前，避免被 news/{pk} 遮蔽
+    path('news/digest/', news_digest, name='news-digest'),
+    path('news/sources/', news_sources, name='news-sources'),
     # 规范路径（带尾斜杠，与全站约定一致）
     path('ai/conversations/', ai_conversations, name='ai-conversations'),
     path('ai/conversations/<int:conversation_id>/', ai_conversation_detail, name='ai-conversation-detail'),

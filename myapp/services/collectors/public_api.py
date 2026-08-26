@@ -41,26 +41,11 @@ def _get_path(data, path: str):
     return data
 
 
-def fetch_public_api(source, timeout: int = 20) -> list[CollectedItem]:
-    """按 source.params 抓取 JSON 热榜并归一化。失败/无数据返回 []。"""
-    params = source.params or {}
-    url = params.get('url', '')
-    if not url:
-        return []
-    headers = dict(params.get('headers') or {})
-    headers.setdefault('User-Agent', UA)
+def parse_item_list(items_data: list, params: dict) -> list[CollectedItem]:
+    """从条目列表归一化为 CollectedItem（public_api 与 playwright intercept 共享）。
 
-    try:
-        r = httpx.get(url, headers=headers, timeout=timeout)
-        r.raise_for_status()
-        data = r.json()
-    except Exception:  # noqa: BLE001 — 任何异常都优雅降级，让路由落到下一后端
-        return []
-
-    items_data = _get_path(data, params.get('item_key', ''))
-    if not isinstance(items_data, list):
-        return []
-
+    params 用 item 内的字段路径：title_key / heat_key / url_key / url_template。
+    """
     url_template = params.get('url_template', '')
     url_key = params.get('url_key', '')
     result: list[CollectedItem] = []
@@ -81,6 +66,28 @@ def fetch_public_api(source, timeout: int = 20) -> list[CollectedItem]:
     return result
 
 
+def fetch_public_api(source, timeout: int = 20) -> list[CollectedItem]:
+    """按 source.params 抓取 JSON 热榜并归一化。失败/无数据返回 []。"""
+    params = source.params or {}
+    url = params.get('url', '')
+    if not url:
+        return []
+    headers = dict(params.get('headers') or {})
+    headers.setdefault('User-Agent', UA)
+
+    try:
+        r = httpx.get(url, headers=headers, timeout=timeout)
+        r.raise_for_status()
+        data = r.json()
+    except Exception:  # noqa: BLE001 — 任何异常都优雅降级，让路由落到下一后端
+        return []
+
+    items_data = _get_path(data, params.get('item_key', ''))
+    if not isinstance(items_data, list):
+        return []
+    return parse_item_list(items_data, params)
+
+
 class PublicApiBackend(BaseBackend):
     name = 'public_api'
 
@@ -88,4 +95,4 @@ class PublicApiBackend(BaseBackend):
         return fetch_public_api(source)
 
 
-__all__ = ['fetch_public_api', 'PublicApiBackend', '_get_path']
+__all__ = ['fetch_public_api', 'parse_item_list', 'PublicApiBackend', '_get_path']

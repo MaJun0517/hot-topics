@@ -34,6 +34,15 @@ env = environ.Env(
     # 采集限速（每后端最小间隔秒 + 最大并发源数）
     COLLECT_MIN_INTERVAL_SECONDS=(float, 2.0),
     COLLECT_MAX_WORKERS=(int, 8),
+    # RSSHub 自托管 RSS 生成器（空 = rsshub 后端返回 []，走链上下一个）
+    RSSHUB_BASE_URL=(str, ''),
+    RSSHUB_TOKEN=(str, ''),
+    # Playwright 采集后端（未装 playwright 包时优雅降级返回空）
+    PLAYWRIGHT_HEADLESS=(bool, True),
+    PLAYWRIGHT_SESSION_DIR=(str, str(BASE_DIR / 'sessions')),
+    PLAYWRIGHT_TIMEOUT_MS=(int, 30000),
+    # 新闻模块：保留窗口（天）
+    NEWS_RETENTION_DAYS=(int, 7),
     # AI 服务
     AI_LLM_ENABLED=(bool, False),
     AI_LLM_API_URL=(str, 'https://api.openai.com/v1/chat/completions'),
@@ -238,6 +247,18 @@ AGENT_REACH_CLI = env('AGENT_REACH_CLI')
 # ---- 采集限速（每后端最小间隔秒 + 最大并发源数）----
 COLLECT_MIN_INTERVAL_SECONDS = env('COLLECT_MIN_INTERVAL_SECONDS')
 COLLECT_MAX_WORKERS = env('COLLECT_MAX_WORKERS')
+
+# ---- RSSHub（自托管 RSS 生成器，扩新闻源）----
+RSSHUB_BASE_URL = env('RSSHUB_BASE_URL')
+RSSHUB_TOKEN = env('RSSHUB_TOKEN')
+
+# ---- Playwright 采集后端 ----
+PLAYWRIGHT_HEADLESS = env('PLAYWRIGHT_HEADLESS')
+PLAYWRIGHT_SESSION_DIR = env('PLAYWRIGHT_SESSION_DIR')
+PLAYWRIGHT_TIMEOUT_MS = env('PLAYWRIGHT_TIMEOUT_MS')
+
+# ---- 新闻模块 ----
+NEWS_RETENTION_DAYS = env('NEWS_RETENTION_DAYS')
 
 # ---- 生产环境安全（DEBUG=False 时生效）----
 if not DEBUG:

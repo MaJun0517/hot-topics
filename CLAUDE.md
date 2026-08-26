@@ -15,16 +15,12 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 - **端口**：前端 **5175**（不是 5173，与其它项目冲突）、后端 8000
 - **数据库**：PostgreSQL 18，独立库/账号 `hot_topics`，`DATABASE_URL` 在 `.env`（未入库）
 - **配置**：一律走 `.env`（SECRET_KEY / DATABASE_URL / AI_LLM_* / DEEPSEEK_* / FEISHU_USER_ID / CORS_ORIGINS），源码无硬编码凭据
-- **采集**：`myapp/services/collectors/` 后端池（public_api / crawl4ai / firecrawl / agent_reach / anysearch）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入。限速（`COLLECT_MIN_INTERVAL_SECONDS` 每后端限速）与并发（`COLLECT_MAX_WORKERS`）均已接线
-- **当前可用源**（seed_sources 默认，一平台一源约束）：
-  - 微博/B站 → `public_api`（公开 JSON API），末级 `anysearch` 兜底
-  - 百度 → `crawl4ai`（容器渲染）→ `firecrawl`（云兜底）→ `anysearch`
-  - 抖音 → `firecrawl`（SPA 需 `wait_for:8000` 渲染）→ `anysearch`
-  - RSS（36kr/少数派/阮一峰/知乎，合并单源 rss-feeds）→ `agent_reach`（feedparser）
-  - 油管 → `agent_reach`（yt-dlp，best-effort，网络受限）
-  - 知乎/头条 → 渲染全被反爬挡死，仅 `anysearch` 搜索兜底（质量有限）
-  - 关键词兜底 `keyword-fallback` 停用
-- **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all`/`analyze_all`），**无 subprocess 重入 Django**
+- **采集**：`myapp/services/collectors/` 后端池（public_api / crawl4ai / firecrawl / agent_reach / anysearch / **rsshub** / **playwright**）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入。限速（`COLLECT_MIN_INTERVAL_SECONDS` 每后端限速）与并发（`COLLECT_MAX_WORKERS`）均已接线
+- **双模块**：平台按 `Platform.category`（hot/news）分流——**热榜模块**（微博/百度/抖音/B站）写 `HotArticle`；**新闻模块**（news 分类源）写独立 `NewsItem` 表 + 每日要闻（`myapp/services/news.py` 漏斗：硬过滤→去重→借热度→聚类→AI精筛，LLM 只打候选集 cap 40；新闻只保留**官方权威**，科技板块已移除——与抖音热榜覆盖重叠）
+- **当前可用源**（seed_sources 默认）：
+  - HOT：微博/B站 → `public_api`；百度 → `crawl4ai`→`firecrawl`→`anysearch`；抖音 → `playwright`(intercept 截热榜 XHR，实测 51 条，**采集时勿挂代理/梯子**，字段已适配 `word_list`)→`firecrawl`（弱源知乎/头条/油管及无源平台已移除）
+  - NEWS：**官方权威**（央视/凤凰/联合早报/财新，rsshub 路由实测可用；科技/AI企业/GitHub 板块已整体移除）
+- **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all` + 新闻漏斗），**无 subprocess 重入 Django**；AI 关键字/情感分析与飞书推送已从采集链路暂时移除（2026-08-26，待重新设计），需要时手动 `manage.py analyze_hot` / `push_report` / `push_news_digest`
 - **入库**：`save_items` 按 `(platform, source_url)` **upsert + 下榜删除** + `HeatSnapshot` 热度快照，保留文章 id 与 AI 分析字段
 - **AI 工作台**：`myapp/services/ai_agent/`（LangGraph 图 / 工具注册表 / SSE 流式 / 审批 / 用量）；DeepSeek fast/reason 两档；**类 Claude 写操作审批**（`interrupt()` → SSE `approval_required` → resolve 端点续跑）
 - **匿名可用**：AI 端点无登录门槛，未登录落 `guest` 用户作用域（`views._effective_user_id`）；登录可选（个人会话持久化）
@@ -35,11 +31,14 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 ## 常用命令
 
 ```bash
-.venv\Scripts\python.exe manage.py fetch_hot [--source slug]          # 抓取（upsert）
+.venv\Scripts\python.exe manage.py fetch_hot [--source slug]          # 抓取热榜（upsert）
+.venv\Scripts\python.exe manage.py fetch_news                          # 新闻采集漏斗（news 源 → NewsItem + 每日要闻）
+.venv\Scripts\python.exe manage.py news_digest [--push]               # 重跑要闻精筛（不重采），--push 推飞书
+.venv\Scripts\python.exe manage.py login_session <slug>               # Playwright 有头登录一次，存 sessions/<slug>.json
 .venv\Scripts\python.exe manage.py analyze_hot [--all] [--platform slug]  # AI 分析（--all 含 LLM）
 .venv\Scripts\python.exe manage.py seed_platforms                      # 初始化平台（幂等）
 .venv\Scripts\python.exe manage.py seed_sources                        # 初始化默认源（幂等）
-.venv\Scripts\python.exe manage.py test myapp.tests                    # 139 个测试（1 个环境性失败 test_ai_chart，见 fix-history）
+.venv\Scripts\python.exe manage.py test myapp.tests                    # 167 个测试全部通过
 .venv\Scripts\python.exe -X utf8 manage.py shell                       # -X utf8 防 GBK 报错
 ```
 
@@ -70,7 +69,7 @@ curl -N -H "Authorization: Token <token>" -H "Content-Type: application/json" \
 ## 注意事项
 
 - 环境：Django 6.0.6 + Python 3.13.7 + PostgreSQL 18
-- 油管 best-effort（youtube.com 网络受限，yt-dlp 会超时返回空，不阻塞其它源）；知乎/头条仅 anysearch 搜索兜底（渲染被反爬挡：知乎 firecrawl 登录墙 + crawl4ai 500、头条无公开 URL），质量有限
+- 弱源已移除（2026-08-26）：知乎/头条（反爬/无公开 URL，anysearch 兜底质量差）、油管（youtube.com 被墙）、小红书/央视（无可用源）、兜底（旧关键词源垃圾）。当前热榜仅微博/百度/抖音/B站四平台
 - Crawl4AI 复用招投标系统的 Docker 容器（宿主 11237，带 token）；`.env` 需配 `CRAWL4AI_URL=http://localhost:11237` + `CRAWL4AI_TOKEN`、`FIRECRAWL_API_KEY`、`ANYSEARCH_API_KEY`（见 .env.example）；anysearch CLI 默认 `~/.claude/skills/anysearch/scripts/anysearch_cli.py`
 - 飞书 Markdown 转 post 格式，不支持表格
 - AI 工作台会话持久化用 LangGraph checkpoint-postgres（`checkpoints` 等表自建，不入 migration）

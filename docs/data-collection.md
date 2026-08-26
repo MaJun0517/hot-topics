@@ -10,8 +10,10 @@ collectors/
 ├── public_api.py      # 通用公开 JSON API 后端（配置驱动，主后端）
 ├── crawl4ai.py        # 热榜页渲染后端（Crawl4AI，复用 11237 容器，0.9.x 适配）
 ├── firecrawl.py       # 热榜页云端兜底（Firecrawl，需 API key；SPA 页支持 waitFor）
-├── agent_reach.py     # 直连底层工具：RSS feedparser + 油管 yt-dlp（去 CLI 依赖）
+├── agent_reach.py     # 直连底层工具：RSS feedparser（parse_feed_urls 可复用）+ 油管 yt-dlp
 ├── anysearch.py       # 关键词检索末级兜底（AnySearch CLI，query 按平台派生 + host 过滤）
+├── rsshub.py          # RSSHub 自托管 RSS 生成器（routes → 拼 RSSHUB_BASE_URL → feedparser）
+├── playwright.py      # 浏览器自动化（intercept 截 XHR JSON / render 渲染 DOM / storage_state 会话）
 └── hotlist_parsers.py # 热榜页解析器（百度真实结构 / 通用 ranked / 抖音结构）
 ```
 
@@ -22,21 +24,30 @@ collectors/
 
 ## 数据源
 
-默认源由 `manage.py seed_sources` 初始化（幂等）。**一平台一源约束**：`save_items` 按 `platform` 下榜删除，同平台挂多源会互相删文章，故 RSS 合并为单源 `rss-feeds`。当前配置：
+默认源由 `manage.py seed_sources` 初始化（幂等）。平台按 `Platform.category`（hot/news）分流：
 
-| 源 | Slug | 数据源 | 后端链 | 状态 |
-|------|------|--------|--------|------|
-| 微博热搜 | weibo-hot | `weibo.com/ajax/side/hotSearch`（公开 JSON API，需 Referer 头） | `public_api` → `anysearch` | ✅ 可用 |
-| B站热门 | bilibili-hot | `api.bilibili.com/x/web-interface/ranking/v2`（公开 JSON API） | `public_api` → `anysearch` | ✅ 可用 |
-| 百度热搜 | baidu-hot | `top.baidu.com/board?tab=realtime`（Crawl4AI 渲染） | `crawl4ai` → `firecrawl` → `anysearch` | ✅ 可用（真实解析器） |
-| 抖音热榜 | douyin-hot | `www.douyin.com/hot`（SPA，需 waitFor=8000 渲染） | `firecrawl` → `anysearch` | ✅ 可用（实测 50 条；crawl4ai 渲染不到 XHR） |
-| RSS 资讯 | rss-feeds | 36kr/少数派/阮一峰/知乎 RSS（实测可达） | `agent_reach`（feedparser） | ✅ 可用 |
-| 油管热门 | youtube-hot | yt-dlp 直连（extract_flat 只取元数据） | `agent_reach` | ⏸ best-effort：youtube.com 网络受限，多超时返回空 |
-| 知乎热榜 | zhihu-hot | zhihu.com/hot | `anysearch` | ⏸ 仅搜索兜底：firecrawl 登录墙 + crawl4ai 500，非真实热榜 |
-| 头条热榜 | toutiao-hot | 无公开 URL（/trending 404） | `anysearch` | ⏸ 仅搜索兜底：返回导航页，质量有限 |
-| 关键词兜底 | keyword-fallback | AnySearch `query=今日热点` | `anysearch` | ⏸ 停用：数据质量差 |
+- **HOT 模块**（`save_items` 写 `HotArticle`）：**一平台一源约束** —— `save_items` 按 `platform` 下榜删除，同平台挂多源会互相删文章。
+- **NEWS 模块**（`news.run_news_funnel` 写独立 `NewsItem`）：**无此约束** —— 跨源汇总去重 + 累积表按保留窗口裁剪，可一平台挂多源（按站点细分）。
 
-> 已知限制与决策见 [fix-history.md](fix-history.md)。抖音平台已补入 `seed_platforms`（原旧库遗留）。
+当前配置：
+
+| 模块 | 源 | Slug | 数据源 | 后端链 | 状态 |
+|------|------|------|--------|--------|------|
+| HOT | 微博热搜 | weibo-hot | `weibo.com/ajax/side/hotSearch`（公开 JSON API，需 Referer 头） | `public_api` → `anysearch` | ✅ 可用 |
+| HOT | B站热门 | bilibili-hot | `api.bilibili.com/x/web-interface/ranking/v2`（公开 JSON API） | `public_api` → `anysearch` | ✅ 可用 |
+| HOT | 百度热搜 | baidu-hot | `top.baidu.com/board?tab=realtime`（Crawl4AI 渲染） | `crawl4ai` → `firecrawl` → `anysearch` | ✅ 可用（真实解析器） |
+| HOT | 抖音热榜 | douyin-hot | `www.douyin.com/hot`（SPA，XHR 驱动；接口字段为 `data.word_list`，2026-08-26 已适配） | `playwright`(intercept 截热榜 XHR) → `firecrawl` | ✅ 实测 51 条真实热榜；**采集时勿挂代理/梯子**（境外 IP 弹插屏、XHR 不发）；anysearch 已移除（返回数据站垃圾） |
+| NEWS·官方 | 央视新闻 | rss-cctv | RSSHub `/cctv/news`（实测 200） | `rsshub` | ✅ 今日新闻 |
+| NEWS·官方 | 凤凰网 | rss-ifeng | RSSHub `/ifeng/news`（实测 200） | `rsshub` | ✅ |
+| NEWS·官方 | 联合早报 | rss-zaobao | RSSHub `/zaobao/realtime`（实测 200） | `rsshub` | ✅ |
+| NEWS·官方 | 财新 | rss-caixin | RSSHub `/caixin/latest`（实测 200） | `rsshub` | ✅ |
+
+> **科技板块已整体移除**（2026-08-26）：媒体（36氪/少数派/阮一峰/知乎RSS/IT之家/InfoQ）、AI 企业（OpenAI/DeepSeek/Anthropic/DeepMind）、GitHub 组织开源全部停用——与抖音热榜的科技/趋势覆盖重叠。新闻模块只保留官方权威新闻。
+> 36氪/知乎RSS 原 feed 已死（36kr Cloudflare 反爬、zhihu 返回空），随科技板块一并移除。
+
+> 已移除平台（2026-08-26）：知乎/头条（anysearch 兜底质量差）、油管（被墙）、小红书/央视（无源）、兜底（keyword-fallback 旧源垃圾）。当前热榜仅微博/百度/抖音/B站。
+
+> 已知限制与决策见 [fix-history.md](fix-history.md)。RSSHub 自托管：`docker compose up -d rsshub redis`（`RSSHUB_BASE_URL` 配置，路由名以运行实例为准）。Playwright 需 `pip install playwright && playwright install chromium`；登录会话 `manage.py login_session <slug>`。
 
 ## 关键实现细节
 
@@ -51,5 +62,7 @@ collectors/
 **public_api**：通用公开 JSON API 后端，`source.params` 配 `url`/`headers`/`item_key`/`title_key`/`heat_key`/`url_key`/`url_template`（`{title}` 截断 40 字符再编码）。微博/B站主后端。
 **Crawl4AI**：热榜页渲染后端，复用招投标系统的 Docker 容器（宿主 `11237`，`CRAWL4AI_URL=http://localhost:11237` + `CRAWL4AI_TOKEN`）；0.9.x 契约（`urls` 数组 + Bearer token + `markdown.raw_markdown`）。未配置时退化为直连 HTML。百度走 `parse_baidu_hotlist`（真实结构解析器）。**注意：SPA 页（如抖音）XHR 数据渲染不到，需 firecrawl + waitFor**。
 **Firecrawl**：热榜页云端兜底（`/v1/scrape`，需 `FIRECRAWL_API_KEY`）。`source.params.wait_for` 可传毫秒数等 SPA 渲染（抖音 8000）。计费按次，别把已知必失败的 URL 放首位。
-**Agent-Reach**：直连底层工具，无 CLI 依赖。`source_type=RSS` 走 `fetch_feed`（`params.urls` 多 feed 逐个隔离，feedparser）；`params.mode='youtube'` 走 `fetch_youtube`（yt-dlp `extract_flat` 只取元数据、`socket_timeout` 防挂死）。RSS `published_at` 转 aware UTC。
+**Agent-Reach**：直连底层工具，无 CLI 依赖。`source_type=RSS` 走 `fetch_feed`（`params.urls` 多 feed 逐个隔离，feedparser）；`params.mode='youtube'` 走 `fetch_youtube`（yt-dlp `extract_flat` 只取元数据、`socket_timeout` 防挂死）。RSS `published_at` 转 aware UTC。`parse_feed_urls(urls, ...)` 已抽取为独立函数，供 **rsshub 后端复用**。
+**RSSHub**：自托管 RSS 生成器（`docker compose up -d rsshub redis`，`RSSHUB_BASE_URL` 配置，可选 `RSSHUB_TOKEN` 拼 `?key=`）。`source.params.routes`（如 `['/36kr/news/latest']`）→ 拼 URL → `parse_feed_urls` 逐条解析。base 未配置 → 返回 `[]`（走链上下一个后端）。路由名以运行实例为准（`curl http://localhost:1200/` 列路由；`/zhihu/hotlist` 在部分版本为 404，由 agent_reach 直连兜底）。
+**Playwright**：浏览器自动化后端（`pip install playwright && playwright install chromium`，未装则优雅返回 `[]`）。两种模式：`intercept`（截获 `intercept_url_pattern` 匹配的 XHR JSON，复用 public_api 的 item_key/title_key/heat_key/url_template 解析；页面自带签名天然绕过反爬，如抖音）；`render`（`wait_for_selector` 后 `inner_text('body')` → `get_hotlist_parser(slug)`）。`storage_state` 配置时加载 `sessions/<slug>.json`（缺失则静默走下一后端）；`login_wall_selector` 命中抛 `LoginWallError`（提示 `manage.py login_session`）。**抖音 XHR 字段需 DevTools 抓真实响应验证，字段不符自动落 firecrawl 兜底**。
 **AnySearch**：各平台后端链的「末级兜底」。`query` 缺省按平台派生（`_PLATFORM_FALLBACK`，domain 取 CLI available_domains）；`host_hints` 优先保留命中目标平台域名条目（`_PLATFORM_HOST_HINTS`），剔除聚合站（`_BANNED_HOSTS`）与导航页垃圾（`_is_junk_item`：≤2 字标题 / 域名根路径 / 标题==query）。subprocess 显式传 `ANYSEARCH_API_KEY`（settings 需声明）。**质量有限：搜索结果是网页而非真实热榜**。

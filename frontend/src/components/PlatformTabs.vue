@@ -81,6 +81,9 @@ function tabStyle(p, isActive) {
   justify-content: flex-start;
   overflow-x: auto;
   scrollbar-width: none;
+  /* 重置吸顶版遗留：z-index 99 与背景色会盖住相邻 pill 顶部（层级问题） */
+  z-index: auto;
+  background: transparent;
 }
 .platform-tabs.compact::-webkit-scrollbar {
   display: none;

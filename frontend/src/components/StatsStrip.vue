@@ -1,7 +1,15 @@
 <template>
   <div class="stats-cards">
     <div v-for="cell in cells" :key="cell.key" class="stat-card">
-      <span class="stat-num" :class="cell.tone">{{ cell.display }}</span>
+      <div class="stat-nums">
+        <template v-if="cell.nums">
+          <template v-for="(n, i) in cell.nums" :key="i">
+            <span class="stat-num" :class="n.tone">{{ n.v }}</span>
+            <span v-if="i < cell.nums.length - 1" class="stat-sep">·</span>
+          </template>
+        </template>
+        <span v-else class="stat-num" :class="cell.tone">{{ cell.display }}</span>
+      </div>
       <span class="stat-label">{{ cell.label }}</span>
     </div>
   </div>
@@ -18,8 +26,10 @@ const props = defineProps({
 const total = useCountUp(() => props.stats.total ?? 0)
 const platformCount = useCountUp(() => props.stats.platformCount ?? 0)
 const healthy = useCountUp(() => props.stats.healthy ?? 0)
-const totalHeat = useCountUp(() => props.stats.totalHeat ?? 0)
+const peakHeat = useCountUp(() => props.stats.peakHeat ?? 0)
 const addedToday = useCountUp(() => props.stats.addedToday ?? 0)
+const lastCollected = computed(() => props.stats.lastCollected || '—')
+const lastCollectedMinutes = computed(() => props.stats.lastCollectedMinutes ?? null)
 
 function fmtLarge(n) {
   if (n >= 100000000) return (n / 100000000).toFixed(1) + '亿'
@@ -27,12 +37,21 @@ function fmtLarge(n) {
   return String(n)
 }
 
+// 采集时间着色：≤1h 绿 / 1-3h 橙 / >3h 红 / 未知不着色
+function collectedTone(minutes) {
+  if (minutes == null) return ''
+  if (minutes < 60) return 'ok'
+  if (minutes < 180) return 'heat'
+  return 'error'
+}
+
 const cells = computed(() => [
-  { key: 'total', label: '今日热点', display: total.value },
-  { key: 'platform', label: '接入平台', display: platformCount.value },
-  { key: 'healthy', label: '源正常', display: healthy.value, tone: 'ok' },
-  { key: 'heat', label: '总热度', display: fmtLarge(totalHeat.value) },
-  { key: 'added', label: '今日新增', display: addedToday.value, tone: 'heat' },
+  { key: 'collected', label: '采集时间', display: lastCollected.value, tone: collectedTone(lastCollectedMinutes.value) },
+  { key: 'peak', label: '峰值热度', display: fmtLarge(peakHeat.value), tone: 'heat' },
+  { key: 'added', label: '今日新增', display: addedToday.value },
+  { key: 'total', label: '在榜热点', display: total.value },
+  // 接入平台 + 源正常 合并一张卡，水平排列（5 · 8）
+  { key: 'platforms', label: '接入平台 · 源正常', nums: [{ v: platformCount.value }, { v: healthy.value, tone: 'ok' }] },
 ])
 </script>
 
@@ -41,7 +60,7 @@ const cells = computed(() => [
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 10px;
-  margin: 0 20px 12px;
+  margin: 0 0 12px;
 }
 .stat-card {
   background: var(--bg-card);
@@ -73,14 +92,20 @@ const cells = computed(() => [
 .stat-num.heat {
   color: var(--color-heat);
 }
+.stat-num.error {
+  color: var(--color-error);
+}
+.stat-nums {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.stat-sep {
+  color: var(--text-muted);
+  font-size: 14px;
+}
 .stat-label {
   font-size: 11px;
   color: var(--text-muted);
-}
-@media (max-width: 700px) {
-  .stats-cards {
-    grid-template-columns: repeat(2, 1fr);
-    margin: 0 0 16px;
-  }
 }
 </style>

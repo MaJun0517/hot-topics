@@ -4,7 +4,7 @@
 所有触发入口（API 视图 / 管理命令 / 定时任务）都调用这里的纯函数，
 不再通过 subprocess 重入 Django。为后续改造为后台任务/定时采集预留了清晰边界：
   fetch_all()  → 并发采集 + 入库
-  run_refresh() → 采集热榜 + 新闻漏斗（AI 分析已独立为 services/analysis.py）
+  run_refresh() → 采集热榜 + 新闻漏斗 + AI 分析（analysis.py）
 """
 from __future__ import annotations
 
@@ -135,10 +135,11 @@ def fetch_all(source_slug: str | None = None) -> dict:
 # ---------- 一键刷新 ----------
 
 def run_refresh() -> dict:
-    """一键刷新：抓取(热榜+新闻) → 新闻漏斗（仅采集，不推送）。
+    """一键刷新：抓取(热榜+新闻) → 新闻漏斗 → AI 分析（同链路触发）。
 
-    AI 关键字/情感分析已从采集链路移除（2026-08-26，待重新设计）；
-    飞书推送也暂时关闭（push_report/push_news_digest 仍可手动调用）。
+    采集完成自动跟跑一次 AI 分析（趋势解读/关键词/情感/上升话题），
+    快照落库（TrendAnalysis 恒保留最新 1 条）；LLM 失败已降级，不阻塞采集。
+    飞书推送仍保持手动（push_report/push_news_digest 可手动调用）。
     """
     fetch_result = fetch_all()
 
@@ -146,9 +147,24 @@ def run_refresh() -> dict:
     from myapp.services.news import run_news_funnel
     news_result = run_news_funnel()
 
+    # AI 分析跟随采集自动触发（对刚采集到的数据重新解读）
+    analysis_result = None
+    try:
+        from myapp.services import analysis
+        payload = analysis.run_analysis()
+        analysis.save_snapshot(payload)
+        analysis_result = {
+            'success': True,
+            'generated_at': payload['generated_at'],
+            'analyzed_count': payload.get('analyzed_count', 0),
+        }
+    except Exception as e:
+        analysis_result = {'success': False, 'error': str(e)}
+
     return {
         'fetch': fetch_result,
         'news': news_result,
+        'analysis': analysis_result,
     }
 
 

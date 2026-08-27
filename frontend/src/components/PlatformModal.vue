@@ -1,55 +1,117 @@
 <template>
   <Teleport to="body">
-    <Transition name="pm-fade">
-      <div v-if="store.isOpen && platform" class="pm-overlay" @click.self="store.close()">
-        <div class="pm-modal">
-          <header class="pm-head">
-            <span class="pm-icon">{{ platform.icon }}</span>
-            <span class="pm-name">{{ platform.name }} 热榜</span>
-            <span class="pm-count">{{ items.length }} 条</span>
-            <button class="pm-close" aria-label="关闭" @click="store.close()">✕</button>
-          </header>
+    <div
+      ref="winEl"
+      class="pm-win"
+      :class="{ dragging }"
+      :style="winStyle"
+      @mousedown="store.bringToFront(modalId)"
+    >
+      <header class="pm-head" @mousedown="startDrag">
+        <component :is="platformIcon(platform.slug)" :size="20" class="pm-icon" :style="{ color: platform.color }" />
+        <span class="pm-name">{{ platform.name }} 热榜</span>
+        <span class="pm-count">{{ items.length }} 条</span>
+        <button class="pm-close" aria-label="关闭" @click="store.close(modalId)">✕</button>
+      </header>
 
-          <!-- 该平台 AI 分析（顶部紧凑卡片） -->
-          <div v-if="platformInsight" class="pm-insight">
-            <span class="pm-insight-label">🤖 AI 分析</span>
-            <p class="pm-insight-text">{{ platformInsight }}</p>
-          </div>
-
-          <div v-if="loading" class="pm-state">加载中...</div>
-          <ol v-else-if="items.length" class="pm-list">
-            <li v-for="(a, i) in items" :key="a.id" class="pm-row" :class="{ pin: a.is_pinned }" @click="goArticle(a)">
-              <span v-if="!a.is_pinned" class="pm-rank" :class="{ top: displayRank(items, a, i) <= 3 }">{{ displayRank(items, a, i) }}</span>
-              <span class="pm-badge" :class="a.is_pinned ? 'pin' : { hot5: a.hot_level >= 5, hot3: a.hot_level >= 3 }">{{ a.is_pinned ? '置顶' : a.hot_level >= 5 ? '爆' : a.hot_level >= 3 ? '热' : '' }}</span>
-              <span class="pm-title">{{ a.title }}</span>
-              <span class="pm-heat">{{ a.is_pinned ? '—' : '🔥 ' + fmtHeat(a.heat_score) }}</span>
-            </li>
-          </ol>
-          <div v-else class="pm-state">暂无数据</div>
-        </div>
+      <!-- 该平台 AI 分析（顶部紧凑卡片） -->
+      <div v-if="platformInsight" class="pm-insight">
+        <span class="pm-insight-label">🤖 AI 分析</span>
+        <p class="pm-insight-text">{{ platformInsight }}</p>
       </div>
-    </Transition>
+
+      <div v-if="loading" class="pm-state">加载中...</div>
+      <ol v-else-if="items.length" class="pm-list">
+        <li v-for="(a, i) in items" :key="a.id" class="pm-row" :class="{ pin: a.is_pinned }" @click="goArticle(a)">
+          <span v-if="!a.is_pinned" class="pm-rank" :class="{ top: displayRank(items, a, i) <= 3 }">{{ displayRank(items, a, i) }}</span>
+          <span class="pm-badge" :class="a.is_pinned ? 'pin' : { hot5: a.hot_level >= 5, hot3: a.hot_level >= 3 }">{{ a.is_pinned ? '置顶' : a.hot_level >= 5 ? '爆' : a.hot_level >= 3 ? '热' : '' }}</span>
+          <span class="pm-title">{{ a.title }}</span>
+          <span class="pm-heat">{{ a.is_pinned ? '—' : '🔥 ' + fmtHeat(a.heat_score) }}</span>
+        </li>
+      </ol>
+      <div v-else class="pm-state">暂无数据</div>
+    </div>
   </Teleport>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { usePlatformModal } from '../stores/platformModal'
 import { getArticles, getAiAnalysis } from '../api'
+import { platformIcon } from '../utils/platformIcons'
 
+const props = defineProps({
+  platform: { type: Object, required: true },
+  modalId: { type: Number, required: true },
+})
 const store = usePlatformModal()
 
-const platform = computed(() => store.platform)
 const items = ref([])
 const loading = ref(false)
 const analysis = ref(null)
+const pos = ref({ x: 0, y: 0 })
+const dragging = ref(false)
+const winEl = ref(null)
+const userMoved = ref(false)
+
+// 初始位置：水平按 560 居中 + 级联偏移；垂直先粗略定位，随后 centerVertically 按实际高度精确居中
+function initPos() {
+  const vw = window.innerWidth, vh = window.innerHeight
+  const w = Math.min(560, vw - 16)
+  const baseX = Math.max(8, (vw - w) / 2)
+  const n = (props.modalId - 1) % 6
+  const x = Math.min(Math.max(8, baseX + n * 36), Math.max(8, vw - w - 8))
+  pos.value = { x: Math.round(x), y: Math.round((vh - Math.min(vh * 0.6, 620)) / 2) }
+}
+
+// 按窗口实际高度垂直居中（内容加载后调用；用户拖动过则不再动它）
+function centerVertically() {
+  if (userMoved.value) return
+  nextTick(() => {
+    const el = winEl.value
+    if (!el) return
+    const h = el.offsetHeight
+    const vh = window.innerHeight
+    pos.value = { ...pos.value, y: Math.max(8, Math.round((vh - h) / 2)) }
+  })
+}
+
+const modalZ = computed(() => store.modals.find(m => m.id === props.modalId)?.z || 30)
+const winStyle = computed(() => ({
+  left: pos.value.x + 'px',
+  top: pos.value.y + 'px',
+  zIndex: modalZ.value,
+}))
+
+// ---- 拖动（标题栏按住拖拽，夹在视口内） ----
+let dragOffset = { x: 0, y: 0 }
+function startDrag(e) {
+  if (e.button !== 0 || e.target.closest('.pm-close')) return
+  store.bringToFront(props.modalId)
+  userMoved.value = true
+  dragOffset = { x: e.clientX - pos.value.x, y: e.clientY - pos.value.y }
+  dragging.value = true
+  window.addEventListener('mousemove', onMove)
+  window.addEventListener('mouseup', onUp)
+}
+function onMove(e) {
+  const x = Math.min(Math.max(4, e.clientX - dragOffset.x), window.innerWidth - 120)
+  const y = Math.min(Math.max(4, e.clientY - dragOffset.y), window.innerHeight - 48)
+  pos.value = { x, y }
+}
+function onUp() {
+  dragging.value = false
+  window.removeEventListener('mousemove', onMove)
+  window.removeEventListener('mouseup', onUp)
+}
+onUnmounted(onUp)
 
 async function load() {
-  if (!platform.value) return
+  if (!props.platform) return
   loading.value = true
   try {
     const [data, ai] = await Promise.all([
-      getArticles({ platform: platform.value.slug, page_size: 100 }),
+      getArticles({ platform: props.platform.slug, page_size: 100 }),
       getAiAnalysis().catch(() => null),
     ])
     items.value = data.results || []
@@ -58,21 +120,14 @@ async function load() {
     items.value = []
   } finally {
     loading.value = false
+    centerVertically()
   }
 }
-
-watch(() => store.isOpen, (isOpen) => {
-  if (isOpen) {
-    items.value = []
-    analysis.value = null
-    load()
-  }
-})
 
 // 该平台的 AI 分析摘要（来自最新分析快照 trend_insight.hot.per_platform，按平台名匹配）
 const platformInsight = computed(() => {
   const per = analysis.value?.data?.trend_insight?.hot?.per_platform || {}
-  return per[platform.value?.name] || ''
+  return per[props.platform?.name] || ''
 })
 
 function fmtHeat(h) {
@@ -87,28 +142,24 @@ function displayRank(list, a, i) {
   return r
 }
 function goArticle(a) {
-  store.close()
+  store.close(props.modalId)
   // 无详情页：直接打开原文链接
   if (a.source_url) window.open(a.source_url, '_blank', 'noopener')
 }
+
+onMounted(() => {
+  initPos()
+  centerVertically()
+  load()
+})
 </script>
 
 <style scoped>
-.pm-overlay {
+/* 可拖动窗口（多开）：fixed 定位，标题栏拖动 */
+.pm-win {
   position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  padding: 24px;
-}
-
-/* 标准矩形弹窗 */
-.pm-modal {
   width: min(560px, 92vw);
-  max-height: 82vh;
+  max-height: 72vh;
   display: flex;
   flex-direction: column;
   background: var(--bg-card);
@@ -116,6 +167,16 @@ function goArticle(a) {
   border-radius: 16px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
   overflow: hidden;
+  animation: pmIn 0.2s ease;
+}
+.pm-win.dragging {
+  user-select: none;
+  cursor: grabbing;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+@keyframes pmIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
 }
 .pm-head {
   display: flex;
@@ -124,9 +185,12 @@ function goArticle(a) {
   padding: 14px 18px;
   border-bottom: 1px solid var(--border-color);
   flex: none;
+  cursor: move;
+  user-select: none;
 }
 .pm-icon {
-  font-size: 20px;
+  display: inline-flex;
+  flex: none;
 }
 .pm-name {
   flex: 1;
@@ -270,22 +334,5 @@ function goArticle(a) {
   padding: 48px 0;
   color: var(--text-muted);
   font-size: 14px;
-}
-
-.pm-fade-enter-active,
-.pm-fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-.pm-fade-enter-active .pm-modal,
-.pm-fade-leave-active .pm-modal {
-  transition: transform 0.2s ease;
-}
-.pm-fade-enter-from,
-.pm-fade-leave-to {
-  opacity: 0;
-}
-.pm-fade-enter-from .pm-modal,
-.pm-fade-leave-to .pm-modal {
-  transform: scale(0.96);
 }
 </style>

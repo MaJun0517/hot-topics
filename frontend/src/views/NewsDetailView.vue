@@ -187,9 +187,4 @@ onMounted(async () => {
   color: var(--text-muted);
   font-size: 15px;
 }
-@media (max-width: 640px) {
-  .article {
-    padding: 20px;
-  }
-}
 </style>

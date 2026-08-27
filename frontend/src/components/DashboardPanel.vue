@@ -1,7 +1,8 @@
 <template>
   <section class="dash-panel reveal" v-reveal>
     <header class="dash-head">
-      <span class="dash-icon">{{ icon }}</span>
+      <component :is="icon" v-if="typeof icon !== 'string'" :size="15" class="dash-icon" />
+      <span v-else class="dash-icon">{{ icon }}</span>
       <span class="dash-title">{{ title }}</span>
       <slot name="extra" />
     </header>
@@ -14,7 +15,8 @@
 <script setup>
 defineProps({
   title: { type: String, required: true },
-  icon: { type: String, default: '📊' },
+  // icon：字符串 emoji 或 lucide 组件（函数/对象）
+  icon: { type: [String, Object, Function], default: '📊' },
 })
 </script>
 

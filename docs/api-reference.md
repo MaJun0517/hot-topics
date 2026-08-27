@@ -10,7 +10,7 @@
 | /api/trends/ | GET | 无 | AI 趋势概览（关键词云+情感分布+LLM摘要+Top5文章） |
 | /api/trends/?platform=weibo | GET | 无 | 单平台趋势概览 |
 | /api/collection-status/ | GET | 无 | 采集状态（源健康 + 上升话题，返回 {sources, rising_topics}） |
-| /api/refresh/ | POST | 无 | 一键刷新（ingest.run_refresh()：抓取热榜 + 新闻漏斗，进程内；返回 `{success, message, detail, fetch, news}`） |
+| /api/refresh/ | POST | 无 | 一键刷新（ingest.run_refresh()：抓取热榜 + 新闻漏斗 + **AI 分析自动跟跑**，进程内；返回 `{success, message, detail, fetch, news, analysis}`） |
 | /api/ai-analysis/ | GET | 无 | AI 分析快照 + 新鲜度（`{exists, is_fresh, stale, generated_at, fresh_window_minutes, data}`；GET 不触发计算） |
 | /api/ai-analysis/run/ | POST | 无 | 手动触发 AI 分析（幂等覆盖最新快照；DeepSeek 未配置时趋势解读走规则兜底） |
 | /api/auth/register/ | POST | 无 | 注册 |
@@ -27,7 +27,7 @@
 | /api/news/digest/ | GET | 无 | 今日要闻，按分类分组返回 `{official: [...], tech: [...]}`（各取前 `?per_category=` 默认 6） |
 | /api/news/sources/ | GET | 无 | 新闻源统计（source_name + category + cnt + latest） |
 
-> 平台列表 `/api/platforms/` 含 `category` 字段（`hot`/`news`）：`hot` 分类进顶栏热榜 tab，`news` 分类来源在首页按来源卡片展示、点卡片弹窗看全量（详情走 `/news/:id`）。
+> 平台列表 `/api/platforms/` 含 `category` 字段（`hot`/`news`）：`hot` 分类进侧栏「平台」分组（点击开对应热榜窗口），`news` 分类来源在首页按来源卡片展示、点卡片弹窗看全量（详情走 `/news/:id`）。
 
 ### AI 工作台（匿名可用，登录可选）
 
@@ -106,4 +106,4 @@
 | `/api/refresh/` | 300s | 抓取并发 + 新闻漏斗，前端超时需覆盖后端最坏情况 |
 | `/api/ai-analysis/run/` | 120s | jieba 分词 + 一次 DeepSeek 趋势解读调用 |
 
-后端 `/api/refresh/` 进程内同步执行，最坏 ~2 分钟；真正解耦需改为后台任务/定时采集（后续优化项）。
+后端 `/api/refresh/` 进程内同步执行（含 AI 分析），最坏约 2-4 分钟；真正解耦需改为后台任务/定时采集（后续优化项）。

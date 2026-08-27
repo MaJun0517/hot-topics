@@ -1,9 +1,9 @@
 <template>
   <div class="app-shell">
     <!-- 左导航 -->
-    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed, open: sidebarOpen }">
+    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed }">
       <div class="sidebar-head">
-        <router-link to="/" class="logo" @click="closeSidebar">
+        <router-link to="/" class="logo">
           <span class="logo-icon">🔥</span>
           <span class="logo-text nav-label">热点资讯</span>
         </router-link>
@@ -16,10 +16,10 @@
       </div>
 
       <nav class="side-nav">
-        <router-link to="/" class="nav-item" @click="closeSidebar">
+        <router-link to="/" class="nav-item">
           <Home class="nav-icon" :size="18"/><span class="nav-label">热点资讯</span>
         </router-link>
-        <router-link to="/ai" class="nav-item" @click="closeSidebar">
+        <router-link to="/ai" class="nav-item">
           <Bot class="nav-icon" :size="18"/><span class="nav-label">AI 工作台</span>
         </router-link>
 
@@ -29,9 +29,21 @@
           <span class="nav-label">{{ collecting ? '采集中…' : '一键采集' }}</span>
         </button>
         <!-- 统一按钮：采集状态 -->
-        <router-link to="/collection" class="nav-item" @click="closeSidebar">
+        <router-link to="/collection" class="nav-item">
           <BarChart2 class="nav-icon" :size="18"/><span class="nav-label">采集状态</span>
         </router-link>
+
+        <!-- 平台分类（点击开对应平台热榜弹窗） -->
+        <span class="side-label">平台</span>
+        <button
+          v-for="p in hotPlatforms"
+          :key="p.slug"
+          class="nav-item"
+          @click="openPlatform(p)"
+        >
+          <component :is="platformIcon(p.slug)" :size="18" class="nav-icon" :style="{ color: p.color }" />
+          <span class="nav-label">{{ p.name }}</span>
+        </button>
       </nav>
 
       <!-- 左下角设置（与导航按钮同风格） -->
@@ -42,35 +54,7 @@
       </div>
     </aside>
 
-    <!-- 遮罩（移动端） -->
-    <div v-if="sidebarOpen" class="sidebar-mask" @click="closeSidebar"></div>
-
     <div class="shell-main">
-      <!-- 顶栏：分类 tab（品牌在侧边栏） -->
-      <header class="topbar">
-        <button class="hamburger" aria-label="菜单" @click="toggleSidebar">☰</button>
-
-        <div v-if="route.name === 'home'" class="topbar-platforms">
-          <div class="topbar-tabs">
-            <button
-              class="overview-tab"
-              :class="{ active: route.name === 'home' }"
-              @click="router.push('/')"
-            >
-              <span class="overview-icon">🔥</span><span>总览</span>
-            </button>
-            <PlatformTabs
-              :platforms="hotPlatforms"
-              :active-slug="''"
-              compact
-              @select="onPlatformSelect"
-            />
-          </div>
-        </div>
-
-        <h1 v-else class="page-title">{{ pageTitle }}</h1>
-      </header>
-
       <!-- 内容区（整页路由过渡已移除：异步内容下 transitionend 不触发会卡住整页 opacity 0 造成闪烁） -->
       <main class="shell-content">
         <router-view />
@@ -79,7 +63,13 @@
 
     <LoginModal :visible="showLogin" @close="showLogin = false" @switch="onSwitch" />
     <RegisterModal :visible="showRegister" @close="showRegister = false" @switch="onSwitch" />
-    <PlatformModal />
+    <!-- 平台弹窗：多开 + 可拖动（每个平台一个窗口实例） -->
+    <PlatformModal
+      v-for="m in platformModal.modals"
+      :key="m.id"
+      :platform="m.platform"
+      :modal-id="m.id"
+    />
     <NewsModal />
     <SettingsModal
       :visible="showSettings"
@@ -90,6 +80,11 @@
       @open-register="showSettings = false; showRegister = true"
       @logout="handleLogout"
     />
+
+    <!-- 轻量 toast -->
+    <Transition name="toast">
+      <div v-if="toast" class="app-toast" :class="toast.type">{{ toast.message }}</div>
+    </Transition>
   </div>
 </template>
 
@@ -100,13 +95,14 @@ import { Home, Bot, Download, BarChart2, Settings } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { usePlatformModal } from '../stores/platformModal'
 import { refreshData, getPlatforms } from '../api'
+import { triggerRefresh } from '../utils/refreshBus'
+import { platformIcon } from '../utils/platformIcons'
 import { toggleTheme, getTheme } from '../utils/theme'
 import LoginModal from './LoginModal.vue'
 import RegisterModal from './RegisterModal.vue'
 import SettingsModal from './SettingsModal.vue'
 import PlatformModal from './PlatformModal.vue'
 import NewsModal from './NewsModal.vue'
-import PlatformTabs from './PlatformTabs.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -114,12 +110,20 @@ const auth = useAuthStore()
 
 const showLogin = ref(false)
 const showRegister = ref(false)
-const sidebarOpen = ref(false)
 const theme = ref(getTheme())
 const showSettings = ref(false)
-const platforms = ref([])
 const collecting = ref(false)
+const platforms = ref([])
 const platformModal = usePlatformModal()
+
+// 轻量 toast（一键采集反馈，替代原生 alert）
+const toast = ref(null)
+let toastTimer = null
+function showToast(message, type = 'success') {
+  toast.value = { message, type }
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.value = null }, 3200)
+}
 
 // 侧栏收起（桌面端），持久化
 const SIDEBAR_KEY = 'hot-topics-sidebar'
@@ -129,36 +133,22 @@ function toggleSidebarCollapsed() {
   localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed.value ? '1' : '0')
 }
 
-const TITLES = {
-  home: '总览',
-  platform: '平台热榜',
-  'news-detail': '新闻详情',
-  'article-detail': '热点详情',
-  'ai-workbench': 'AI 工作台',
-  collection: '采集状态',
-  'not-found': '页面未找到',
-}
-
-// 顶栏只展示热榜分类平台（news 平台归入 /news 要闻页）
+// 侧栏平台分类：只展示热榜分类平台
 const hotPlatforms = computed(() => platforms.value.filter(p => p.category === 'hot'))
 
-const pageTitle = computed(() => {
-  if (route.name === 'platform') {
-    const p = platforms.value.find(x => x.slug === route.params.slug)
-    return p ? `${p.name} 热榜` : '平台热榜'
-  }
-  return TITLES[route.name] || '热点资讯'
+function openPlatform(p) {
+  platformModal.open(p)
+}
+
+// 加载平台（侧栏分类用）
+onMounted(async () => {
+  try {
+    platforms.value = await getPlatforms()
+  } catch (_) { /* 平台加载失败不阻塞 */ }
 })
 
 function onToggleTheme() {
   theme.value = toggleTheme()
-}
-
-function toggleSidebar() {
-  sidebarOpen.value = !sidebarOpen.value
-}
-function closeSidebar() {
-  sidebarOpen.value = false
 }
 
 function onSwitch(target) {
@@ -171,17 +161,6 @@ function onSwitch(target) {
   }
 }
 
-// ---- 各平台（顶栏，首页/平台页） ----
-onMounted(async () => {
-  try {
-    platforms.value = await getPlatforms()
-  } catch (_) { /* 平台加载失败不阻塞 */ }
-})
-function onPlatformSelect(slug) {
-  const p = hotPlatforms.value.find(x => x.slug === slug)
-  if (p) platformModal.open(p)
-}
-
 // ---- 一键采集 / 刷新 ----
 async function handleCollect() {
   if (collecting.value) return
@@ -189,13 +168,14 @@ async function handleCollect() {
   try {
     const res = await refreshData()
     if (res.success) {
-      alert(res.detail ? `${res.message} — ${res.detail}` : res.message || '采集完成')
-      window.location.reload()
+      showToast(res.detail ? `${res.message} — ${res.detail}` : res.message || '采集完成')
+      triggerRefresh()  // 首页 watch 后后台重拉数据，不整页 reload
+      if (route.name !== 'home') router.push('/')
     } else {
-      alert('采集失败：' + (res.message || '未知错误'))
+      showToast('采集失败：' + (res.message || '未知错误'), 'error')
     }
   } catch (e) {
-    alert('采集失败：' + (e.response?.data?.message || e.message))
+    showToast('采集失败：' + (e.response?.data?.message || e.message), 'error')
   } finally {
     collecting.value = false
   }
@@ -278,6 +258,21 @@ async function handleLogout() {
   gap: 4px;
   flex: 1;
   min-height: 0;
+  overflow-y: auto;   /* 导航项多时可滚动（含平台分类） */
+}
+/* 侧栏分组标签（平台分类） */
+.side-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 14px 12px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  flex: none;
+}
+.sidebar.collapsed .side-label {
+  padding: 12px 0 4px;
+  text-align: center;
+  font-size: 10px;
 }
 .nav-item {
   display: flex;
@@ -333,132 +328,37 @@ async function handleLogout() {
   display: flex;
   flex-direction: column;
 }
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 24px;
-  background: var(--bg-header);
-  border-bottom: 1px solid var(--border-color);
-}
-.hamburger {
-  display: none;
-  font-size: 18px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-card);
-}
-.page-title {
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin: 0;
-  flex: none;
-}
-.topbar-platforms {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  justify-content: center;
-}
-.topbar-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 2px 0;
-  z-index: 50;              /* 最顶层：不被顶栏背景/相邻元素切割 */
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.topbar-tabs::-webkit-scrollbar {
-  display: none;
-}
-.overview-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 34px;             /* 固定高度，与平台 tab 统一（emoji 字形高度不同） */
-  padding: 0 14px;
-  border-radius: 18px;
-  border: 1.5px solid var(--color-accent);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-accent);
-  background: var(--bg-card);
-  white-space: nowrap;
-  transition: all 0.15s;
-  flex: none;
-}
-.overview-icon {
-  font-size: 15px;   /* 与平台 tab 图标同尺寸，按钮高度一致 */
-  line-height: 1;
-}
-.overview-tab:hover {
-  background: var(--bg-card-hover);
-}
-.overview-tab.active {
-  background: var(--color-accent);
-  color: #fff;
-}
 .shell-content {
   flex: 1;
-  padding: 24px;
-}
-.sidebar-mask {
-  display: none;
+  padding: 24px 0 24px 16px; /* 左留边（贴侧栏），右零边距 → 内容延伸到滚动条/屏幕右缘 */
 }
 
-/* 移动端：侧栏折叠抽屉（忽略收起态，显示完整） */
-@media (max-width: 768px) {
-  .sidebar,
-  .sidebar.collapsed {
-    position: fixed;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 168px !important;
-    transform: translateX(-100%);
-    transition: transform 0.25s ease;
-    height: 100vh;
-  }
-  .sidebar.open,
-  .sidebar.collapsed.open {
-    transform: translateX(0);
-  }
-  .sidebar.collapsed .nav-label,
-  .sidebar.collapsed .logo-text {
-    display: inline;
-  }
-  .sidebar.collapsed .logo {
-    display: flex;
-  }
-  .sidebar.collapsed .sidebar-head {
-    justify-content: space-between;
-  }
-  .sidebar.collapsed .nav-item {
-    justify-content: flex-start;
-    padding: 10px 12px;
-  }
-  .sidebar-mask {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(23, 35, 61, 0.4);
-    z-index: 15;
-  }
-  .hamburger {
-    display: inline-block;
-  }
-  .shell-content {
-    padding: 16px;
-  }
-  .collapse-btn {
-    display: none;
-  }
+/* 轻量 toast（右上角，一键采集反馈） */
+.app-toast {
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  z-index: 300;
+  max-width: 400px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--color-success);
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card-hover);
+}
+.app-toast.error {
+  border-left-color: var(--color-error);
+}
+.toast-enter-active,
+.toast-leave-active {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
 }
 </style>

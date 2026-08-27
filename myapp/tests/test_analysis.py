@@ -7,7 +7,7 @@ from django.test import TestCase, Client, override_settings
 from django.utils import timezone
 
 from myapp.models import Platform, HotArticle, TrendAnalysis
-from myapp.services import analysis
+from myapp.services import analysis, ingest
 
 
 class AnalysisServiceTest(TestCase):
@@ -136,17 +136,47 @@ class AiAnalysisApiTest(TestCase):
 
 
 class RefreshDataRegressionTest(TestCase):
-    """回归：run_refresh 只返回 {fetch, news}，refresh_data 不得再读 feishu/analyze 键。"""
+    """回归：refresh 链路返回 {fetch, news, analysis}，视图不再读 feishu/analyze 旧键。"""
 
     def setUp(self):
         self.c = Client(HTTP_HOST='localhost:8000')
 
     def test_refresh_no_keyerror(self):
         with patch('myapp.services.ingest.run_refresh',
-                   return_value={'fetch': {'created': 1}, 'news': {'created': 2}}):
+                   return_value={'fetch': {'created': 1}, 'news': {'created': 2},
+                                 'analysis': {'success': True, 'analyzed_count': 3}}):
             r = self.c.post('/api/refresh/')
         self.assertEqual(r.status_code, 200)
         d = r.json()
         self.assertTrue(d['success'])
         self.assertEqual(d['fetch']['created'], 1)
         self.assertEqual(d['news']['created'], 2)
+        self.assertEqual(d['analysis']['analyzed_count'], 3)
+
+    def test_refresh_triggers_analysis(self):
+        """采集链路自动跟跑 AI 分析并落快照（同链路触发）。"""
+        payload = {'generated_at': timezone.now().isoformat(), 'analyzed_count': 3}
+        with (
+            patch('myapp.services.ingest.fetch_all', return_value={'created': 1}),
+            patch('myapp.services.news.run_news_funnel', return_value={'created': 2}),
+            patch('myapp.services.analysis.run_analysis', return_value=payload) as ra,
+            patch('myapp.services.analysis.save_snapshot') as ss,
+        ):
+            result = ingest.run_refresh()
+        ra.assert_called_once()
+        ss.assert_called_once_with(payload)
+        self.assertEqual(result['analysis']['success'], True)
+        self.assertEqual(result['analysis']['analyzed_count'], 3)
+
+    def test_refresh_analysis_failure_does_not_block(self):
+        """AI 分析异常不应阻断采集（best-effort）。"""
+        with (
+            patch('myapp.services.ingest.fetch_all', return_value={'created': 1}),
+            patch('myapp.services.news.run_news_funnel', return_value={'created': 2}),
+            patch('myapp.services.analysis.run_analysis',
+                  side_effect=RuntimeError('llm down')),
+        ):
+            result = ingest.run_refresh()
+        self.assertEqual(result['fetch']['created'], 1)
+        self.assertEqual(result['news']['created'], 2)
+        self.assertEqual(result['analysis'], {'success': False, 'error': 'llm down'})

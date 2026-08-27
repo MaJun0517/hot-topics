@@ -4,7 +4,7 @@
       <div v-if="store.isOpen && source" class="pm-overlay" @click.self="store.close()">
         <div class="pm-modal">
           <header class="pm-head">
-            <span class="pm-icon">📰</span>
+            <span class="pm-icon"><Newspaper :size="18" /></span>
             <span class="pm-name">{{ source.source_name }} 新闻</span>
             <span class="pm-count">{{ items.length }} 条</span>
             <button class="pm-close" aria-label="关闭" @click="store.close()">✕</button>
@@ -28,6 +28,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { Newspaper } from 'lucide-vue-next'
 import { useNewsModal } from '../stores/newsModal'
 import { getNews } from '../api'
 
@@ -109,7 +110,8 @@ function goDetail(n) {
   flex: none;
 }
 .pm-icon {
-  font-size: 20px;
+  display: inline-flex;
+  flex: none;
 }
 .pm-name {
   flex: 1;

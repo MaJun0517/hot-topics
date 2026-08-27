@@ -1,90 +1,92 @@
 <template>
   <div class="homepage">
-    <!-- 顶部数据概览（分离卡片） -->
+    <!-- 顶部数据概览 -->
     <StatsStrip :stats="stats" />
 
     <div class="home-layout">
       <!-- 左栏：AI 分析 -->
       <div class="side-col">
-        <AiTrendCard :analysis="analysis" :loading="analysisBusy" @refresh="handleRunAnalysis" />
+        <AiTrendCard :analysis="analysis" :loading="analysisBusy" :last-collected="stats.lastCollected" @refresh="handleRunAnalysis" />
       </div>
 
       <!-- 右栏：聚合内容 -->
       <div class="main-col">
-        <!-- 各平台热榜（主内容，2×2 大卡） -->
+        <!-- 各平台热榜（2×2 大卡，Top8 摘要，点卡片头开弹窗看全量） -->
         <section class="home-section">
           <div class="section-head">
-            <h3 class="section-title">🔥 各平台热榜</h3>
+            <h3 class="section-title"><Flame :size="19" class="sec-icon" />各平台热榜</h3>
           </div>
-          <div v-if="!loaded" class="platform-grid">
-            <div v-for="i in 4" :key="i" class="sk-card">
-              <div class="skeleton sk-card-head"></div>
-              <div v-for="j in 8" :key="j" class="skeleton sk-card-row"></div>
-            </div>
-          </div>
-          <div v-else class="platform-grid">
-            <div v-for="p in platformCards" :key="p.slug" class="platform-card">
-              <button class="pc-head" @click="openPlatform(p)">
-                <span class="pc-icon">{{ p.icon }}</span>
-                <span class="pc-name">{{ p.name }}</span>
-                <span class="pc-more">›</span>
-              </button>
-              <ol v-if="p.items.length" class="pc-list">
-                <li v-for="(a, i) in p.items" :key="a.id" class="pc-row" :class="{ pin: a.is_pinned }" @click.stop @dblclick.stop="goArticle(a)">
-                  <span v-if="!a.is_pinned" class="pc-rank" :class="{ top: displayRank(p.items, a, i) <= 3 }">{{ displayRank(p.items, a, i) }}</span>
-                  <span v-if="a.is_pinned" class="pc-pin">置顶</span>
-                  <span class="pc-title">{{ a.title }}</span>
-                  <span class="pc-heat">{{ a.is_pinned ? '—' : fmtHeat(a.heat_score) }}</span>
-                </li>
-              </ol>
-              <div v-else class="pc-empty">暂无数据</div>
-            </div>
-          </div>
-        </section>
+      <div v-if="!loaded" class="platform-grid">
+        <div v-for="i in 4" :key="i" class="sk-card">
+          <div class="skeleton sk-card-head"></div>
+          <div v-for="j in 8" :key="j" class="skeleton sk-card-row"></div>
+        </div>
+      </div>
+      <div v-else class="platform-grid">
+        <div v-for="p in platformCards" :key="p.slug" class="platform-card">
+          <button class="pc-head" @click="openPlatform(p)">
+            <span class="pc-icon" :style="{ color: p.color }">
+              <component :is="platformIcon(p.slug)" :size="18" />
+            </span>
+            <span class="pc-name">{{ p.name }}</span>
+            <span class="pc-more">›</span>
+          </button>
+          <ol v-if="p.items.length" class="pc-list">
+            <li v-for="(a, i) in p.items" :key="a.id" class="pc-row" :class="{ pin: a.is_pinned }" @click.stop="goArticle(a)">
+              <span v-if="!a.is_pinned" class="pc-rank" :class="{ top: displayRank(p.items, a, i) <= 3 }">{{ displayRank(p.items, a, i) }}</span>
+              <span v-if="a.is_pinned" class="pc-pin">置顶</span>
+              <span class="pc-title">{{ a.title }}</span>
+              <span class="pc-heat">{{ a.is_pinned ? '—' : fmtHeat(a.heat_score) }}</span>
+            </li>
+          </ol>
+          <div v-else class="pc-empty">暂无数据</div>
+        </div>
+      </div>
+    </section>
 
-        <!-- 新闻资讯（按来源分卡片，点卡片开弹窗，条目进详情页） -->
-        <section class="home-section">
-          <div class="section-head">
-            <h3 class="section-title">📰 新闻资讯</h3>
-          </div>
-          <div v-if="!loaded" class="news-grid">
-            <div v-for="i in 4" :key="i" class="sk-card">
-              <div class="skeleton sk-card-head"></div>
-              <div v-for="j in 5" :key="j" class="skeleton sk-card-row"></div>
-            </div>
-          </div>
-          <div v-else class="news-grid">
-            <div v-for="s in newsCards" :key="s.source_name" class="news-card" @click="openNewsSource(s)">
-              <button class="nc-head">
-                <span class="nc-icon">📰</span>
-                <span class="nc-name">{{ s.source_name }}</span>
-                <span class="nc-more">›</span>
-              </button>
-              <ol v-if="s.items.length" class="nc-list">
-                <li v-for="(n, i) in s.items" :key="n.id" class="nc-row" @click.stop @dblclick.stop="goNewsDetail(n)">
-                  <span class="nc-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
-                  <span class="nc-title">{{ n.title }}</span>
-                  <span class="nc-time">{{ timeAgo(n.published_at) }}</span>
-                </li>
-              </ol>
-              <div v-else class="nc-empty">暂无数据</div>
-            </div>
-          </div>
+    <!-- 新闻资讯（按来源分卡片，点卡片头开弹窗，条目单击进详情页） -->
+    <section class="home-section">
+      <div class="section-head">
+        <h3 class="section-title"><Newspaper :size="18" class="sec-icon" />新闻资讯</h3>
+      </div>
+      <div v-if="!loaded" class="news-grid">
+        <div v-for="i in 4" :key="i" class="sk-card">
+          <div class="skeleton sk-card-head"></div>
+          <div v-for="j in 5" :key="j" class="skeleton sk-card-row"></div>
+        </div>
+      </div>
+      <div v-else class="news-grid">
+        <div v-for="s in displayNewsCards" :key="s.source_name" class="news-card" @click="openNewsSource(s)">
+          <button class="nc-head">
+            <span class="nc-icon"><Newspaper :size="16" /></span>
+            <span class="nc-name">{{ s.source_name }}</span>
+            <span class="nc-more">›</span>
+          </button>
+          <ol v-if="s.items.length" class="nc-list">
+            <li v-for="(n, i) in s.items" :key="n.id" class="nc-row" @click.stop="goNewsDetail(n)">
+              <span class="nc-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
+              <span class="nc-title">{{ n.title }}</span>
+              <span class="nc-time">{{ timeAgo(n.published_at) }}</span>
+            </li>
+          </ol>
+          <div v-else class="nc-empty">暂无数据</div>
+        </div>
+      </div>
         </section>
       </div>
     </div>
-
-    <!-- 悬浮提示：跟随鼠标（双击打开） -->
-    <div ref="tipEl" class="dbl-tip" v-show="tipVisible">双击打开</div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { Flame, Newspaper } from 'lucide-vue-next'
 import api from '../api'
 import { getPlatforms, getArticles, getNewsSources, getNews, getAiAnalysis, runAiAnalysis } from '../api'
 import { getHomeCache, setHomeCache } from '../utils/homeCache'
+import { refreshTick } from '../utils/refreshBus'
+import { platformIcon } from '../utils/platformIcons'
 import { usePlatformModal } from '../stores/platformModal'
 import { useNewsModal } from '../stores/newsModal'
 import StatsStrip from '../components/StatsStrip.vue'
@@ -103,35 +105,7 @@ const loaded = ref(false)
 const analysis = ref(null)
 const analysisBusy = ref(false)
 const addedToday = ref(0)
-const totalHeat = ref(0)
-// 悬浮提示（跟随鼠标）：延迟出现、短暂显示后自动消失，不抢眼
-const tipEl = ref(null)
-const tipVisible = ref(false)
-let tipEnterTimer = null
-let tipHideTimer = null
-function onMouseMove(e) {
-  const inRow = !!e.target.closest('.pc-row, .nc-row')
-  if (inRow) {
-    // 实时跟随鼠标（直接改 DOM，不触发组件渲染）
-    if (tipEl.value) {
-      tipEl.value.style.left = (e.clientX + 12) + 'px'
-      tipEl.value.style.top = (e.clientY + 14) + 'px'
-    }
-    if (!tipEnterTimer) {
-      tipEnterTimer = setTimeout(() => {
-        tipVisible.value = true
-        clearTimeout(tipHideTimer)
-        tipHideTimer = setTimeout(() => { tipVisible.value = false }, 2000)
-      }, 500)
-    }
-  } else {
-    clearTimeout(tipEnterTimer); tipEnterTimer = null
-    clearTimeout(tipHideTimer); tipHideTimer = null
-    tipVisible.value = false
-  }
-}
-onMounted(() => document.addEventListener('mousemove', onMouseMove))
-onUnmounted(() => document.removeEventListener('mousemove', onMouseMove))
+const peakHeat = ref(0)
 
 // 缓存命中：setup 期同步初始化，首帧即内容（不闪骨架/空态）
 const cached = getHomeCache()
@@ -143,21 +117,25 @@ if (cached) {
   analysis.value = cached.analysis || null
   newsCards.value = cached.newsCards || []
   addedToday.value = cached.addedToday
-  totalHeat.value = cached.totalHeat
+  peakHeat.value = cached.peakHeat || 0
   loaded.value = true
 }
 
-const stats = computed(() => ({
-  total: totalCount.value,
-  platformCount: platforms.value.length,
-  lastCollected: lastCollectedText(),
-  healthy: sources.value.filter(s => !s.last_result?.error).length,
-  failing: sources.value.filter(s => !!s.last_result?.error).length,
-  totalHeat: totalHeat.value,
-  addedToday: addedToday.value,
-}))
+const stats = computed(() => {
+  const collected = lastCollectedInfo()
+  return {
+    total: totalCount.value,
+    platformCount: platforms.value.length,
+    lastCollected: collected.text,
+    lastCollectedMinutes: collected.minutes,
+    healthy: sources.value.filter(s => !s.last_result?.error).length,
+    failing: sources.value.filter(s => !!s.last_result?.error).length,
+    peakHeat: peakHeat.value,
+    addedToday: addedToday.value,
+  }
+})
 
-// 按平台分组（每个平台取前 8），只显示 hot 分类平台
+// 按平台分组，每组只展示 Top8（全量在弹窗）
 const platformCards = computed(() => {
   const map = {}
   for (const a of globalArticles.value) {
@@ -167,8 +145,13 @@ const platformCards = computed(() => {
   }
   return platforms.value
     .filter(p => p.category === 'hot')
-    .map(p => ({ ...p, items: map[p.slug] || [] }))
+    .map(p => ({ ...p, items: (map[p.slug] || []).slice(0, 8) }))
 })
+
+// 新闻卡片同样只展示 Top8（防御：旧缓存可能带超量条目）
+const displayNewsCards = computed(() =>
+  newsCards.value.map(s => ({ ...s, items: s.items.slice(0, 8) }))
+)
 
 function fmtHeat(h) {
   if (h == null) return '—'
@@ -182,19 +165,20 @@ function displayRank(list, a, i) {
   for (let j = 0; j < i; j++) if (!(list[j] && list[j].is_pinned)) r++
   return r
 }
-function lastCollectedText() {
+function lastCollectedInfo() {
   let max = null
   for (const s of sources.value) {
     if (s.last_collected_at && (!max || s.last_collected_at > max)) max = s.last_collected_at
   }
-  if (!max) return '从未'
+  if (!max) return { minutes: null, text: '从未' }
   const diff = Date.now() - new Date(max).getTime()
   const min = Math.floor(diff / 60000)
-  if (min < 1) return '刚刚'
-  if (min < 60) return `${min} 分钟前`
-  const hr = Math.floor(min / 60)
-  if (hr < 24) return `${hr} 小时前`
-  return `${Math.floor(hr / 24)} 天前`
+  let text
+  if (min < 1) text = '刚刚'
+  else if (min < 60) text = `${min} 分钟前`
+  else if (min < 1440) text = `${Math.floor(min / 60)} 小时前`
+  else text = `${Math.floor(min / 1440)} 天前`
+  return { minutes: min, text }
 }
 function goArticle(a) {
   // 无详情页：直接打开原文链接
@@ -223,7 +207,7 @@ async function fetchNewsCardsData() {
   const srcs = (await getNewsSources().catch(() => [])) || []
   return Promise.all(srcs.map(async s => ({
     ...s,
-    items: (await getNews({ source: s.source_name, page_size: 100, ordering: '-published_at' })
+    items: (await getNews({ source: s.source_name, page_size: 8, ordering: '-published_at' })
       .catch(() => ({ results: [] }))).results || [],
   })))
 }
@@ -236,7 +220,7 @@ function applyHomeData(data) {
   analysis.value = data.analysis
   newsCards.value = data.newsCards || []
   addedToday.value = data.addedToday
-  totalHeat.value = data.totalHeat
+  peakHeat.value = data.peakHeat || 0
   loaded.value = true
 }
 
@@ -245,9 +229,9 @@ async function fetchHomeData() {
     getPlatforms().catch(() => []),
     api.get('/collection-status/').then(r => r.data).catch(() => ({ sources: [] })),
     getAiAnalysis().catch(() => null),
-    getArticles({ ordering: '-heat_score', page_size: 1 }).catch(() => ({ count: 0 })),
+    getArticles({ ordering: '-heat_score', page_size: 1 }).catch(() => ({ count: 0, results: [] })),
   ])
-  // 每平台单独取 Top8，避免被高热度平台霸榜导致其它平台卡稀疏
+  // 每平台单独取 Top100（统计「今日新增」需要全量），卡片展示仍只截 Top8
   const hotPlatforms = (plat || []).filter(p => p.category === 'hot')
   const perPlatform = await Promise.all(
     hotPlatforms.map(p =>
@@ -267,7 +251,7 @@ async function fetchHomeData() {
     analysis: aiAnalysis,
     newsCards,
     addedToday: globalArticles.filter(a => (a.created_at || '').slice(0, 10) === todayStr).length,
-    totalHeat: globalArticles.reduce((s, a) => s + (a.heat_score || 0), 0),
+    peakHeat: countRes.results?.[0]?.heat_score || 0,
   }
 }
 
@@ -282,6 +266,15 @@ async function handleRunAnalysis() {
     analysisBusy.value = false
   }
 }
+
+// 一键采集完成后刷新（保留旧内容后台更新，不整页 reload）
+watch(refreshTick, async () => {
+  try {
+    const data = await fetchHomeData()
+    setHomeCache(data)
+    applyHomeData(data)
+  } catch { /* 刷新失败保留旧数据 */ }
+})
 
 onMounted(async () => {
   if (loaded.value) return  // 缓存命中，setup 已填充
@@ -299,38 +292,55 @@ onMounted(async () => {
 .homepage {
   width: 100%;
 }
+
 .home-layout {
   display: flex;
   gap: 24px;
-  align-items: flex-start;
-  padding: 0 20px;
+  align-items: stretch;   /* 两栏等高：右栏随左栏 AI 高度伸展，底部不留白 */
 }
 .main-col {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .side-col {
-  flex: 0 0 255px;
+  flex: 0 0 300px;
+  align-self: flex-start; /* AI 内容短时保持自然高度，不拉出空白卡片 */
 }
 
 .home-section {
   margin-bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .section-head {
   margin-bottom: 14px;
+  flex: none;
 }
 .section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 20px;
   font-weight: 700;
   color: var(--text-primary);
   margin: 0;
 }
+.sec-icon {
+  color: var(--color-heat);
+}
 
-/* 新闻资讯（按来源分卡片，点卡片开弹窗，条目进详情页） */
+/* 新闻资讯（按来源分卡片，点卡片头开弹窗，条目进详情页） */
 .news-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 1fr;
   gap: 16px;
+  flex: 1;
+  min-height: 0;
 }
 .news-card {
   border: 1px solid var(--border-color);
@@ -340,6 +350,9 @@ onMounted(async () => {
   cursor: pointer;
   transition: box-shadow 0.2s;
   animation: feedIn 0.25s ease;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .news-card:hover {
   box-shadow: var(--shadow-card-hover);
@@ -357,7 +370,8 @@ onMounted(async () => {
   background: var(--bg-card-hover);
 }
 .nc-icon {
-  font-size: 16px;
+  display: inline-flex;
+  color: var(--text-secondary);
 }
 .nc-name {
   flex: 1;
@@ -373,28 +387,18 @@ onMounted(async () => {
   list-style: none;
   padding: 0;
   margin: 0;
-  /* 单个新闻卡片内部滚动：固定可视高度，超出滚动 */
-  max-height: 220px;
-  overflow-y: auto;
-}
-.nc-list::-webkit-scrollbar {
-  width: 6px;
-}
-.nc-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-.nc-list::-webkit-scrollbar-thumb {
-  background: var(--border-color);
-  border-radius: 3px;
-}
-.nc-list::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between; /* 行均匀分布填满卡片高度，底部不留白 */
 }
 .nc-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px;
+  padding: 8px 14px;
+  cursor: pointer;
   transition: background 0.15s;
 }
 .nc-row:hover {
@@ -407,6 +411,7 @@ onMounted(async () => {
   font-weight: 700;
   color: var(--text-muted);
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .nc-rank.top {
   color: #dc2626;
@@ -428,22 +433,22 @@ onMounted(async () => {
   color: var(--text-muted);
 }
 .nc-empty {
-  padding: 16px;
-  text-align: center;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
   color: var(--text-muted);
 }
-@media (max-width: 560px) {
-  .news-grid {
-    grid-template-columns: 1fr;
-  }
-}
 
-/* 各平台热榜（主内容 2×2 大卡） */
+/* 各平台热榜（主内容 2×2 大卡，Top8 摘要） */
 .platform-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 1fr;
   gap: 16px;
+  flex: 1;
+  min-height: 0;
 }
 .platform-card {
   border: 1px solid var(--border-color);
@@ -452,6 +457,9 @@ onMounted(async () => {
   overflow: hidden;
   transition: box-shadow 0.2s;
   animation: feedIn 0.25s ease;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .platform-card:hover {
   box-shadow: var(--shadow-card-hover);
@@ -469,7 +477,8 @@ onMounted(async () => {
   background: var(--bg-card-hover);
 }
 .pc-icon {
-  font-size: 18px;
+  display: inline-flex;
+  flex: none;
 }
 .pc-name {
   flex: 1;
@@ -485,28 +494,17 @@ onMounted(async () => {
   list-style: none;
   padding: 0;
   margin: 0;
-  /* 单个卡片内部滚动：固定可视高度，超出滚动 */
-  max-height: 220px;
-  overflow-y: auto;
-}
-.pc-list::-webkit-scrollbar {
-  width: 6px;
-}
-.pc-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-.pc-list::-webkit-scrollbar-thumb {
-  background: var(--border-color);
-  border-radius: 3px;
-}
-.pc-list::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between; /* 行均匀分布填满卡片高度，底部不留白 */
 }
 .pc-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px;
+  padding: 8px 14px;
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -520,6 +518,7 @@ onMounted(async () => {
   font-weight: 700;
   color: var(--text-muted);
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .pc-rank.top {
   color: #dc2626;
@@ -545,14 +544,20 @@ onMounted(async () => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pc-row:hover .pc-title {
+  color: var(--color-accent);
+}
 .pc-heat {
   flex: none;
   font-size: 13px;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 .pc-empty {
-  padding: 16px;
-  text-align: center;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -563,15 +568,6 @@ onMounted(async () => {
   font-size: 14px;
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-card);
-}
-/* 悬浮提示：跟随鼠标，无背景仅文字，短暂出现 */
-.dbl-tip {
-  position: fixed;
-  z-index: 999;
-  pointer-events: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  white-space: nowrap;
 }
 
 /* 骨架屏（加载占位，尺寸对齐真实内容避免跳变） */
@@ -615,18 +611,5 @@ onMounted(async () => {
 .sk-card-row {
   height: 12px;
   width: 100%;
-}
-
-@media (max-width: 900px) {
-  .home-layout {
-    flex-direction: column;
-  }
-  .side-col {
-    flex: 1 1 auto;
-    width: 100%;
-  }
-  .platform-grid {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

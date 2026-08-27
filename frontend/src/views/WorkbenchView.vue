@@ -1,7 +1,7 @@
 <template>
   <div class="workbench-frame" :class="{ 'details-closed': !detailsOpen }">
     <!-- 会话侧栏 -->
-    <div class="wb-sidebar" :class="{ open: sidebarOpen }">
+    <div class="wb-sidebar">
       <ConversationSidebar
         :conversations="conversations"
         :current-id="currentConv?.id"
@@ -50,7 +50,6 @@
       <!-- 会话态 -->
       <template v-else>
         <div class="chat-header">
-          <button class="hamburger" aria-label="菜单" @click="sidebarOpen = !sidebarOpen">☰</button>
           <span class="htitle" :title="currentConv.title">{{ currentConv.title }}</span>
           <span class="chip model-chip">{{ model === 'reason' ? 'DeepSeek-V4-Pro' : 'DeepSeek-V4-Flash' }}</span>
           <button class="details-toggle" @click="detailsOpen = !detailsOpen">
@@ -78,9 +77,6 @@
         @close="detailsOpen = false"
       />
     </div>
-
-    <!-- 移动端侧栏遮罩 -->
-    <div v-if="sidebarOpen" class="wb-mask" @click="sidebarOpen = false"></div>
   </div>
 </template>
 
@@ -111,7 +107,6 @@ const errorMsg = ref('')
 const usage = ref(null)
 const model = ref('fast')
 const detailsOpen = ref(true)
-const sidebarOpen = ref(false)
 const landingText = ref('')
 const events = ref([]) // 编排事件日志
 
@@ -547,13 +542,6 @@ onMounted(() => {
   background: var(--bg-card);
   flex: none;
 }
-.hamburger {
-  display: none;
-  font-size: 16px;
-  padding: 2px 6px;
-  border-radius: 8px;
-  color: var(--text-secondary);
-}
 .htitle {
   font-size: 14px;
   font-weight: 600;
@@ -592,10 +580,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--border-node);
 }
 
-/* ---- 移动端 ---- */
-.wb-mask {
-  display: none;
-}
+/* 窄桌面适配（≤1100px 紧凑布局，隐藏详情栏） */
 @media (max-width: 1100px) {
   .workbench-frame,
   .workbench-frame.details-closed {
@@ -603,35 +588,6 @@ onMounted(() => {
   }
   .wb-details {
     display: none;
-  }
-}
-@media (max-width: 800px) {
-  .workbench-frame,
-  .workbench-frame.details-closed {
-    grid-template-columns: 1fr;
-  }
-  .wb-sidebar {
-    position: fixed;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 260px;
-    z-index: 30;
-    transform: translateX(-100%);
-    transition: transform 0.25s ease;
-  }
-  .wb-sidebar.open {
-    transform: translateX(0);
-  }
-  .wb-mask {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.4);
-    z-index: 25;
-  }
-  .hamburger {
-    display: inline-flex;
   }
 }
 </style>

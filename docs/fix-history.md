@@ -1,5 +1,30 @@
 # 已知问题 & 修复记录
 
+## 2026-08-27 首页 UI 优化：单击交互 / 卡片 Top8 / AI 侧栏 / 统计语义 / toast+图标
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 首页行与弹窗手势不一致（首页双击、弹窗单击开原文/进详情） | HomeView 行 `@click.stop @dblclick.stop`，单击无反应却 `cursor:pointer`；悬浮「双击打开」提示仅桌面 hover 可见、触屏永不出现 | **统一单击**：首页热榜/新闻行改 `@click` 打开，删 dblclick + mousemove 悬浮提示逻辑与 `.dbl-tip` 样式；`nc-row` 补 `cursor:pointer` |
+| 首页卡片渲染完整 Top100 与弹窗重复、DOM 重 | `platformCards` 每组 push 100 条全量渲染 + `max-height:220px` 内滚 | 卡片只渲染 **Top8**（`platformCards`/`displayNewsCards` slice），移除 `.pc-list/.nc-list` 内滚与滚动条样式；新闻首页拉取改 `page_size:8`；首页 DOM 从 449 行降到 64 行 |
+| AI 分析被压 255px 侧栏，长文段落每行仅 ~15 字难读 | `home-layout` 固定 `side-col:255px` | **AI 保持在左栏但加宽到 304px**（保留「左侧 AI + 右侧聚合内容」布局）；`AiTrendCard` 纵向堆叠（趋势解读/关键词/情感/上升话题），`side-col: flex 0 0 300px`，≤900px 堆叠为单列 |
+| 右侧底部留白（AI 左栏 1519px > 右栏内容 1422px，底部右侧 97px 空白带） | `.home-layout align-items:flex-start`，右栏高度由内容决定 | **两栏等高**：`align-items:stretch` + 右栏 flex column，两个 `.home-section` flex 伸展、grid `grid-auto-rows:1fr`、卡片 flex column、列表 `justify-content:space-between` 均匀分布填满（实测 gap 0，行距均匀）；`side-col align-self:flex-start` 防 AI 内容短时拉出空白卡 |
+| 屏幕右缘一整条空白带（顶到底，滚动条右侧仍有空白） | 横向留白**双层叠加**：`.shell-content` 24px + `.home-layout` 20px + StatsStrip 20px margin = 右侧约 44px 空白；且内容区不贴右缘，与已贴边的 topbar 不一致 | **内容贴到滚动条**：`.shell-content` 改 `padding: 24px 0 24px 16px`（**右零边距**，左 16px 贴侧栏）、`.home-layout` 去掉 `padding:0 20px`、StatsStrip 去掉水平 margin；实测桌面内容右缘 = 滚动条左缘（gap 0，与 topbar 对齐）；移动端 media query 仍 16px 对称 |
+| 统计卡语义误导（「今日热点」实为全库总数、「总热度」跨量纲求和） | count 取全表；各平台热度量纲不同（bilibili 单条可 1570 万 vs 微博 198 万） | 「今日热点」→**「在榜热点」**（保留总数）；「总热度」→**「峰值热度」**（复用 count 请求的 top-1 `heat_score`，原 `totalHeat` 移除） |
+| 一键采集原生 alert + 整页 reload | MainLayout `handleCollect` 用 `alert()` + `window.location.reload()` | **换轻量 toast**（右上滑入、3.2s 自动消失、success/error 两态）+ `triggerRefresh()` 信号让首页后台重拉（免 reload）；新增 `utils/refreshBus.js` |
+| 全站 emoji 图标与冷白线性设计不符 | 区块标题 🔥📰、平台 💬🔎🎵📺、AI 🤖、顶栏总览 🔥 均为 emoji | **换 lucide 线性图标**：新增 `utils/platformIcons.js`（slug→lucide：微博 MessageCircle/百度 Search/抖音 Music2/B站 Tv/RSS），应用于 PlatformTabs/PlatformModal/HomeView；区块标题 Flame/Newspaper；DashboardPanel `icon` 支持组件；AI 面板 Bot |
+| 排名数字宽度抖动 | `.pc-rank/.nc-rank` 缺 `font-variant-numeric` | 补 `tabular-nums`（`pc-heat` 同步） |
+| 移动端适配（用户声明不需要） | 桌面端产品，无需手机端 | **清理全部移动端代码**：MainLayout 汉堡按钮/抽屉侧栏/遮罩/768px 断点、Workbench 汉堡/wb-mask/800px 断点、HomeView 900px 断点、StatsStrip 700px 断点、NewsDetail 640px 断点均删除；侧栏恒显示、布局恒桌面；保留 Workbench 1100px 窄桌面紧凑适配与 `prefers-reduced-motion`（无障碍） |
+| 默认滚动条太粗太黑 | 桌面端原生 15px 实色滚动条 | **细淡滚动条**：`::-webkit-scrollbar` 6px + 半透明浅灰 thumb（`--scrollbar-thumb`，明暗主题各自调淡），track 透明；注意标准属性 `scrollbar-color/width` 会激活标准渲染忽略 webkit 宽度，故用 `@supports (-moz-appearance:none)` 只喂 Firefox（thin+scrollbar-color） |
+| 自定义滚动条反复调仍不好看 | 10px+渐变半截 thumb 观感一般 | **回退原生滚动条**：删除 `::-webkit-scrollbar` 系列与 `@supports` Firefox 规则、`--scrollbar-thumb*` 变量，恢复浏览器默认 15px 滚动条 |
+| AI 分析与采集解耦，一键采集后分析仍过期 | `run_refresh` 只采集+新闻漏斗，AI 分析独立手动触发 | **采集链路自动跟跑 AI 分析**：`run_refresh()` 末尾调 `analysis.run_analysis()` + `save_snapshot()`（LLM 失败降级不阻塞采集，best-effort），`/api/refresh/` 透传 `analysis` 结果；新增 `test_refresh_triggers_analysis` / `test_refresh_analysis_failure_does_not_block` 回归 |
+| 「数据已过期」横幅有歧义（易误以为是采集过期） | AI 面板顶部黄条提示分析快照超 60 分钟 | **删除横幅，改显示采集时间**：AiTrendCard 移除 `analysis.stale` 黄条与「新鲜」徽章，页脚改「数据采集于 X」（HomeView 传 `stats.lastCollected`），空态也附一行采集时间 |
+| 顶栏平台栏（总览+各平台 tab）价值低 | 平台 tab 与首页卡片头弹窗重复，还占了整条顶栏 | **删除顶栏平台栏**：MainLayout 移除 `topbar-platforms`/`PlatformTabs`/`overview-tab` 及 `hotPlatforms`/`onPlatformSelect`/`platforms` 加载（含相关 CSS），删除 `PlatformTabs.vue` 死代码；顶栏仅显示页面标题 |
+| 布局继续简化：不要顶栏，分类进侧栏，统计卡置顶 | 顶栏「总览」标题冗余；平台分类在顶部不如在侧栏顺路 | **顶栏整体移除 + 分类入侧栏 + 统计卡置顶**：删 `<header class="topbar">`/`page-title`/`TITLES`；侧栏新增「平台」分组（`side-label`，微博/百度/抖音/B站，lucide 品牌色图标，点击开 `PlatformModal`，复用 `hotPlatforms`/`openPlatform`/`getPlatforms`）；`side-nav` 加 `overflow-y:auto` 防导航项溢出；首页 5 统计卡成为主区首个元素 |
+| 统计卡「接入平台」与「源正常」独立两张、缺采集时间 | 平台数与源健康本就关联，分两卡占用空间 | **合并 + 新增**：接入平台卡改「5 · 8」**水平排列**（平台数默认色 + 源正常绿色，`nums` 数组 + `.stat-nums` 横排，间距 12px），标签「接入平台 · 源正常」；新增「采集时间」卡（`stats.lastCollected`，即「8 小时前」），并**按时长着色**：≤1h 绿 / 1-3h 橙 / >3h 红（`stats.lastCollectedMinutes` + `collectedTone`） |
+| 平台弹窗单实例不可拖动、一次只能开一个 | `platformModal` store 只有 `{isOpen, platform}`，MainLayout 挂单个 `PlatformModal` | **多开 + 可拖动**：store 改 `modals[]`（id/platform/z 层级，`open` 同平台置顶不重复、`close(id)`、`bringToFront`）；`PlatformModal` 改独立窗口实例（props `platform`/`modalId`，标题栏 `mousedown` 拖动、视口内夹紧、初始级联定位居中），MainLayout `v-for` 渲染多个；z 从 30 起（侧栏 20 之上、news 弹窗 100 之下） |
+| 平台窗口初始位置偏低，底部被视口截断 | `initPos` 按固定 480px 高居中，实际窗口高达 82vh → top 227 + 764 = bottom 990 > 932 | **按 82vh 居中 + 夹紧**：`initPos` 用 `w=min(560,vw-16)`、`h=round(vh*0.82)` 计算基准，级联偏移后夹到 `[8, vw-w-8]` / `[8, vh-h-8]`，保证窗口完整在视口内 |
+| 平台窗口靠下、不居中 | 按最大高度(82vh)定位使窗口偏上/偏大，用户希望正中 | **按实际高度精确垂直居中**：`centerVertically()` 在挂载与内容加载后量 `offsetHeight` 重算 y=（vh-h)/2；`userMoved` 标记拖动后不再动它；窗口 `max-height` 82vh→72vh（更适中）。实测窗口中心 467 = 视口中心 466 |
+
 ## 2026-08-27 AI 分析迭代：趋势解读拆热点+新闻 / 关键词修复 / 上升话题排序
 
 | 问题/改动 | 根因/说明 | 修复/状态 |
@@ -25,8 +50,6 @@
 |------|------|-----------|
 | 新闻页（`/news` 要闻 + 资讯流）与热榜展示割裂 | 用户要求新闻也走热榜交互 | **删 `/news` 列表页**（NewsView.vue 删除、导航项移除），首页改**按来源分卡片**（央视/凤凰/联合早报/财新，每源 Top5，`-published_at`）；点卡片开 **NewsModal**（`stores/newsModal.js`，仿 PlatformModal，Top50，点击条目 `router.push('/news/:id')` 进详情页）；**保留 `/news/:id` 详情页**（返回链接改「返回首页」） |
 | 之前统一信息流的要闻/普通区分被否 | "他们不都是新闻吗" | 全部统一行样式，纯时间排序 |
-
-## 2026-08-26 新闻页重设计：统一信息流（已废弃，见上一条）
 
 ## 2026-08-26 抖音置顶 banner 处理
 
@@ -203,34 +226,6 @@
 | 知乎热榜 | API 401 + headless 500 | 暂缓（候选：聚合站 rebang.today 已验可渲染） |
 
 **已打通（真实数据）**：微博热搜 51 条、B站热门 100 条、百度热搜 50 条 —— 经 `public_api`/`crawl4ai` 后端 + 入库 + 热度快照，`fetch_hot` 一键刷新稳定（upsert 幂等）。AnySearch/Firecrawl key 已配入 `.env`（云兜底可用，未入库）。
-
-## 2026-06-29 修复
-
-| 问题 | 根因 | 修复 |
-|------|------|------|
-| 飞书推送不全，仅显示标题行 | Windows 上通过 `lark-cli.cmd`（cmd.exe 包装器）传多行参数会截断换行符 | 用 `node.exe` 直接调用 lark-cli 入口脚本 `run.js`，bash 变量传递内容，多行完整送达 |
-| 飞书推送失败（lark-cli 未安装） | Windows 上 Python subprocess 找不到 npm 全局安装的 lark-cli | `shutil.which('lark-cli')` 解析完整路径 + `%APPDATA%\npm` 回退 |
-| 飞书推送不区分抖音热/爆 | 推送格式统一用 🔥，未读取 label | 按 hot_level 字段显示 `💥爆`，否则 `🔥` |
-| 排行榜显示 10 条太多 | 默认全量展示，首屏过长 | 默认显示前 3 条，展开按钮切换 |
-| 信息流只加载 5 条 | page_size=5 且无分页 | page_size→10，IntersectionObserver 无限滚动 |
-| 关于/联系占据 header 空间 | 次要页面不应在主导航 | 移至 AppFooter，header 只保留首页 |
-| 平台标签滚动时消失 | 无 sticky 定位 | `position: sticky; top: 56px` 固定在 header 下方 |
-| 刷新按钮位置不直观 | 在 header 右侧，与内容区分离 | 移至 HomeView 标题栏，紧邻平台名和文章数 |
-
-## 2026-06-28 修复
-
-| 问题 | 根因 | 修复 |
-|------|------|------|
-| 微博 URL 是 `#hashtag#` 假链接 | `word_scheme` 返回话题标签非 URL | 校验 `http` 前缀，否则用搜索链接 |
-| 抖音 `position` 缺失 | API 不返回 `position` 字段 | enumerate 索引兜底，`label` 映射热度 |
-| 央视新闻只抓 4 条 | XPath `//h3//a` 过于严格 | 改为 `//a[@href]` 全量提取 + 过滤 |
-| `enumerate(list)[:10]` 报错 | enumerate 对象不可切片 | → `enumerate(list[:10])` |
-| 榜单残留旧数据不更新 | `update_or_create` 保留下榜文章 | 每次抓取先 `delete()` 再 `create`（后被 upsert 方案取代） |
-| 同批次重复 URL | 央视首页多链指向同一 URL | `seen_urls` set 去重 |
-| AI 趋势显示"暂无数据" | `trend_overview` 变量名 `articles` 漏改 | → `top_articles`，两处引用全部更新 |
-| 跨平台洞察被平台摘要覆盖 | 先后存到同一 Top1 文章 | 跨平台洞察存到最低热度文章，平台摘要存到各自 Top1 |
-| 关键词含 "hot/new/头条" 等干扰 | 停用词不够 + 平台关键词混入文章 | 停用词扩至 120+、平台关键词独立展示不混入 |
-| 前端刷新超时 | 全局 axios timeout 仅 10s | 全局→30s，refresh→60s，analyze→120s |
 
 ## 通用注意事项
 

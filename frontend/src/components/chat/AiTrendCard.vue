@@ -1,5 +1,5 @@
 <template>
-  <DashboardPanel title="AI 分析" icon="🤖">
+  <DashboardPanel title="AI 分析" :icon="Bot">
     <template #extra>
       <button class="ai-btn" :disabled="loading" @click="$emit('refresh')">
         {{ loading ? '分析中…' : (analysis?.data ? '重新分析' : '立即分析') }}
@@ -18,14 +18,11 @@
     <!-- 空态 -->
     <div v-else-if="!analysis?.data" class="ai-empty-block">
       <p class="ai-empty">暂无分析数据，点击右上「立即分析」生成今日趋势解读</p>
+      <p v-if="lastCollected && lastCollected !== '从未'" class="ai-empty-sub">数据采集于 {{ lastCollected }}</p>
     </div>
 
     <!-- 数据态 -->
     <div v-else class="ai-content">
-      <div v-if="analysis.stale" class="ai-stale">
-        数据已过期（{{ timeAgo(analysis.generated_at) }}），点击「重新分析」更新
-      </div>
-
       <div class="ai-block">
         <span class="ai-label">📊 趋势解读</span>
 
@@ -56,7 +53,7 @@
 
       <div class="ai-block">
         <span class="ai-label">💭 情感分布</span>
-        <DonutChart :data="sentimentData" height="140px" />
+        <DonutChart :data="sentimentData" height="120px" />
       </div>
 
       <div v-if="topRising.length" class="ai-block">
@@ -72,8 +69,7 @@
       </div>
 
       <div class="ai-foot">
-        <span class="ai-time">生成于 {{ timeAgo(analysis.generated_at) }}</span>
-        <span v-if="analysis.is_fresh" class="ai-fresh">新鲜</span>
+        <span class="ai-time">数据采集于 {{ lastCollected || '—' }}</span>
       </div>
     </div>
   </DashboardPanel>
@@ -81,6 +77,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { Bot } from 'lucide-vue-next'
 import DashboardPanel from '../DashboardPanel.vue'
 import WordCloud from '../charts/WordCloud.vue'
 import DonutChart from '../charts/DonutChart.vue'
@@ -88,6 +85,8 @@ import DonutChart from '../charts/DonutChart.vue'
 const props = defineProps({
   analysis: { type: Object, default: null },
   loading: { type: Boolean, default: false },
+  // 最近一次采集时间（父组件格式化：如「3 小时前」「从未」）
+  lastCollected: { type: String, default: '' },
 })
 defineEmits(['refresh'])
 
@@ -115,16 +114,6 @@ function fmtHeat(h) {
   if (h == null) return '—'
   if (h >= 10000) return (h / 10000).toFixed(1) + '万'
   return String(h)
-}
-function timeAgo(ts) {
-  if (!ts) return ''
-  const diff = Date.now() - new Date(ts).getTime()
-  const min = Math.floor(diff / 60000)
-  if (min < 1) return '刚刚'
-  if (min < 60) return `${min} 分钟前`
-  const hr = Math.floor(min / 60)
-  if (hr < 24) return `${hr} 小时前`
-  return `${Math.floor(hr / 24)} 天前`
 }
 </script>
 
@@ -160,9 +149,9 @@ function timeAgo(ts) {
   height: 56px;
 }
 .sk-donut {
-  height: 120px;
+  height: 100px;
   border-radius: 50% !important;
-  width: 120px;
+  width: 100px;
   align-self: center;
 }
 
@@ -175,15 +164,11 @@ function timeAgo(ts) {
   margin: 0;
   text-align: center;
 }
-
-.ai-stale {
+.ai-empty-sub {
   font-size: 11px;
-  color: var(--color-warn);
-  background: var(--color-warn-bg, transparent);
-  border: 1px dashed var(--color-warn);
-  border-radius: 6px;
-  padding: 6px 10px;
-  margin-bottom: 12px;
+  color: var(--text-muted);
+  margin: 6px 0 0;
+  text-align: center;
 }
 
 .ai-block {
@@ -233,19 +218,6 @@ function timeAgo(ts) {
   color: var(--color-accent);
   white-space: nowrap;
 }
-.insight-plat {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 4px;
-  line-height: 1.6;
-}
-.insight-pname {
-  flex: none;
-  min-width: 34px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
 .insight-ptext {
   flex: 1;
   font-size: 12.5px;
@@ -261,7 +233,7 @@ function timeAgo(ts) {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 0;
+  padding: 7px 0;
   border-bottom: 1px solid var(--border-color);
 }
 .rise-row:last-child {
@@ -274,6 +246,7 @@ function timeAgo(ts) {
   font-weight: 700;
   color: var(--text-muted);
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .rise-rank.top {
   color: #dc2626;
@@ -303,17 +276,12 @@ function timeAgo(ts) {
   align-items: center;
   gap: 8px;
   margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
 }
 .ai-time {
   flex: 1;
   font-size: 11px;
   color: var(--text-muted);
-}
-.ai-fresh {
-  font-size: 10px;
-  color: var(--color-success);
-  border: 1px solid var(--color-success);
-  border-radius: 8px;
-  padding: 1px 7px;
 }
 </style>

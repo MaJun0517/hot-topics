@@ -103,7 +103,7 @@ def user_info(request):
 
 @api_view(['POST'])
 def refresh_data(request):
-    """一键刷新：抓取热榜 + 新闻漏斗（run_refresh 只返回 {fetch, news}）"""
+    """一键刷新：抓取热榜 + 新闻漏斗 + AI 分析（run_refresh 返回 {fetch, news, analysis}）"""
     try:
         result = ingest.run_refresh()
         return Response({
@@ -112,6 +112,7 @@ def refresh_data(request):
             'detail': None,
             'fetch': result.get('fetch'),
             'news': result.get('news'),
+            'analysis': result.get('analysis'),
         })
     except Exception as e:
         return Response(

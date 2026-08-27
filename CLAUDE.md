@@ -14,13 +14,13 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 
 - **端口**：前端 **5175**（不是 5173，与其它项目冲突）、后端 8000
 - **数据库**：PostgreSQL 18，独立库/账号 `hot_topics`，`DATABASE_URL` 在 `.env`（未入库）
-- **配置**：一律走 `.env`（SECRET_KEY / DATABASE_URL / AI_LLM_* / DEEPSEEK_* / FEISHU_USER_ID / CORS_ORIGINS），源码无硬编码凭据
+- **配置**：一律走 `.env`（SECRET_KEY / DATABASE_URL / DEEPSEEK_* / FEISHU_USER_ID / CORS_ORIGINS），源码无硬编码凭据
 - **采集**：`myapp/services/collectors/` 后端池（public_api / crawl4ai / firecrawl / agent_reach / anysearch / **rsshub** / **playwright**）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入。限速（`COLLECT_MIN_INTERVAL_SECONDS` 每后端限速）与并发（`COLLECT_MAX_WORKERS`）均已接线
 - **双模块**：平台按 `Platform.category`（hot/news）分流——**热榜模块**（微博/百度/抖音/B站）写 `HotArticle`；**新闻模块**（news 分类源）写独立 `NewsItem` 表 + 资讯流（`myapp/services/news.py` 漏斗：硬过滤→去重→借热度→聚类→AI精筛，LLM 只打候选集 cap 40；`is_digest` 标记每日要闻；新闻只保留**官方权威**，科技板块已移除——与抖音热榜覆盖重叠）
 - **当前可用源**（seed_sources 默认）：
   - HOT：微博/B站 → `public_api`；百度 → `crawl4ai`→`anysearch`；抖音 → `playwright`(intercept 截热榜 XHR，实测 51 条，**采集时勿挂代理/梯子**，字段已适配 `word_list`；置顶项 `word_type=14` 无热度，标记 `is_pinned` 置顶展示)→`crawl4ai`(渲染兜底，wait_for=8000 等 XHR 进 DOM，markdown 结构已适配；firecrawl 已从热榜链移除——2026-08 欠费)（弱源知乎/头条/油管及无源平台已移除）
   - NEWS：**官方权威**（央视/凤凰/联合早报/财新，rsshub 路由实测可用；科技/AI企业/GitHub 板块已整体移除）
-- **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all` + 新闻漏斗），**无 subprocess 重入 Django**；AI 关键字/情感分析与飞书推送已从采集链路暂时移除（2026-08-26，待重新设计），需要时手动 `manage.py analyze_hot` / `push_report` / `push_news_digest`
+- **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all` + 新闻漏斗），**无 subprocess 重入 Django**；AI 分析与采集链路解耦（2026-08-27 起）：首页「AI 分析」手动触发 + 新鲜度缓存（`services/analysis.py` + `TrendAnalysis` 快照 + `/api/ai-analysis/`、`/api/ai-analysis/run/`），LLM 统一 DeepSeek 单链路（`ai_agent/llm.py`）；飞书推送保持手动 `push_report` / `push_news_digest`
 - **入库**：`save_items` 按 `(platform, source_url)` **upsert + 下榜删除** + `HeatSnapshot` 热度快照，保留文章 id 与 AI 分析字段
 - **AI 工作台**：`myapp/services/ai_agent/`（LangGraph 图 / 工具注册表 / SSE 流式 / 审批 / 用量）；DeepSeek fast/reason 两档；**类 Claude 写操作审批**（`interrupt()` → SSE `approval_required` → resolve 端点续跑）
 - **匿名可用**：AI 端点无登录门槛，未登录落 `guest` 用户作用域（`views._effective_user_id`）；登录可选（个人会话持久化）
@@ -35,11 +35,11 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 .venv\Scripts\python.exe manage.py fetch_news                          # 新闻采集漏斗（news 源 → NewsItem + 每日要闻）
 .venv\Scripts\python.exe manage.py news_digest [--push]               # 重跑要闻精筛（不重采），--push 推飞书
 .venv\Scripts\python.exe manage.py login_session <slug>               # Playwright 有头登录一次，存 sessions/<slug>.json
-.venv\Scripts\python.exe manage.py analyze_hot [--all] [--platform slug]  # AI 分析（--all 含 LLM）
+.venv\Scripts\python.exe manage.py analyze_hot [--platform slug] [--dry-run]  # AI 分析（趋势解读/关键词/情感/上升话题 + 落快照）
 .venv\Scripts\python.exe manage.py cleanup_hot [--days 7] [--dry-run]   # 清理旧热点（超保留窗口未刷新删除，HeatSnapshot 级联）
 .venv\Scripts\python.exe manage.py seed_platforms                      # 初始化平台（幂等）
 .venv\Scripts\python.exe manage.py seed_sources                        # 初始化默认源（幂等）
-.venv\Scripts\python.exe manage.py test myapp.tests                    # 171 个测试全部通过
+.venv\Scripts\python.exe manage.py test myapp.tests                    # 183 个测试全部通过
 .venv\Scripts\python.exe -X utf8 manage.py shell                       # -X utf8 防 GBK 报错
 ```
 

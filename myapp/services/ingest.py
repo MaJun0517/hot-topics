@@ -4,8 +4,7 @@
 所有触发入口（API 视图 / 管理命令 / 定时任务）都调用这里的纯函数，
 不再通过 subprocess 重入 Django。为后续改造为后台任务/定时采集预留了清晰边界：
   fetch_all()  → 并发采集 + 入库
-  analyze_all() → jieba 关键词/情感 + 可选 LLM 趋势摘要
-  run_refresh() → fetch → analyze(含LLM) → 飞书推送
+  run_refresh() → 采集热榜 + 新闻漏斗（AI 分析已独立为 services/analysis.py）
 """
 from __future__ import annotations
 
@@ -16,17 +15,8 @@ from django.conf import settings
 from django.utils import timezone
 
 from myapp.models import HeatSnapshot, HotArticle, Platform, Source
-from myapp.services.ai import (
-    analyze_article,
-    generate_cross_platform_insight,
-    generate_trend_summary,
-    llm_enabled,
-)
 from myapp.services.collectors import run_source
 from myapp.services.collectors.base import CollectedItem
-
-# 文章级分析范围：每平台取热度 Top10
-PLATFORM_TOP_N = 10
 
 
 # ---------- 抓取 ----------
@@ -142,117 +132,6 @@ def fetch_all(source_slug: str | None = None) -> dict:
     return result
 
 
-# ---------- AI 分析 ----------
-
-def _generate_llm_trends(platforms: list[Platform]) -> int:
-    """LLM 趋势摘要：跨平台洞察 + 各平台 Top1 摘要，写入 ai_summary 并标注类型。"""
-    if not llm_enabled():
-        return 0
-
-    written = 0
-    platform_articles: dict[str, list[dict]] = {}
-    for p in platforms:
-        articles = list(
-            HotArticle.objects.filter(platform=p)
-            .order_by('-heat_score')[:PLATFORM_TOP_N]
-            .values('title', 'heat_score')
-        )
-        if articles:
-            platform_articles[p.name] = articles
-
-    # 跨平台洞察 → 存到「非任一平台 Top1」的最低热度文章。
-    # 若存全局最低热度文章，且该文章恰好是某平台唯一一篇（=该平台 Top1），
-    # 后续平台摘要会覆盖它，导致跨平台洞察丢失。
-    insight = generate_cross_platform_insight(platform_articles)
-    if insight:
-        top1_ids = {
-            i for i in (
-                HotArticle.objects.filter(platform=p)
-                .order_by('-heat_score').values_list('id', flat=True).first()
-                for p in platforms
-            ) if i
-        }
-        bottom = (
-            HotArticle.objects.exclude(id__in=top1_ids)
-            .order_by('heat_score', 'created_at').first()
-            or HotArticle.objects.order_by('heat_score', 'created_at').first()
-        )
-        if bottom:
-            bottom.ai_summary = f'[Cross] {insight}'
-            bottom.ai_summary_type = 'cross'
-            bottom.save(update_fields=['ai_summary', 'ai_summary_type', 'ai_analyzed_at'])
-            written += 1
-
-    # 各平台趋势 → 存到各自最热文章的 ai_summary
-    for p in platforms:
-        articles = list(
-            HotArticle.objects.filter(platform=p)
-            .order_by('-heat_score')[:PLATFORM_TOP_N]
-            .values('title', 'heat_score')
-        )
-        if not articles:
-            continue
-        trend = generate_trend_summary(p.name, articles)
-        if trend:
-            top = HotArticle.objects.filter(platform=p).order_by('-heat_score').first()
-            if top:
-                top.ai_summary = f'[{p.name}] {trend}'
-                top.ai_summary_type = 'platform'
-                top.save(update_fields=['ai_summary', 'ai_summary_type', 'ai_analyzed_at'])
-                written += 1
-
-    return written
-
-
-def analyze_all(
-    platform_slug: str | None = None,
-    with_llm: bool = False,
-    dry_run: bool = False,
-) -> dict:
-    """对热点文章执行 AI 分析（关键词+情感，可选 LLM 趋势摘要）。"""
-    platforms = _active_platforms(platform_slug)
-    analyzed = 0
-
-    for p in platforms:
-        articles = list(
-            HotArticle.objects.filter(platform=p)
-            .order_by('-heat_score')[:PLATFORM_TOP_N]
-        )
-        if not articles:
-            continue
-
-        if dry_run:
-            for a in articles:
-                result = analyze_article(a.title, a.summary)
-                analyzed += 1
-            continue
-
-        for a in articles:
-            result = analyze_article(a.title, a.summary)
-            a.ai_keywords = result['keywords'][:8]
-            a.ai_sentiment = result['sentiment']
-            # 文章级分析先清空旧 LLM 摘要，随后由 _generate_llm_trends 重建
-            a.ai_summary = ''
-            a.ai_summary_type = ''
-            a.ai_analyzed_at = timezone.now()
-            a.save(update_fields=[
-                'ai_keywords', 'ai_sentiment', 'ai_summary',
-                'ai_summary_type', 'ai_analyzed_at',
-            ])
-            analyzed += 1
-
-    llm_written = 0
-    if with_llm and not dry_run:
-        llm_written = _generate_llm_trends(platforms)
-
-    return {
-        'analyzed': analyzed,
-        'platforms': len(platforms),
-        'llm_enabled': llm_enabled(),
-        'llm_summaries_written': llm_written,
-    }
-
-
 # ---------- 一键刷新 ----------
 
 def run_refresh() -> dict:
@@ -318,5 +197,6 @@ def detect_rising_topics(
                 'score': ratio,
             })
 
-    scored.sort(key=lambda d: d['score'], reverse=True)
+    # 同档位（如新上榜全为 score=2.0）按热度降序，避免顺序看似随机
+    scored.sort(key=lambda d: (d['score'], d['heat']), reverse=True)
     return scored[:top_n]

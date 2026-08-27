@@ -11,7 +11,8 @@ from datetime import datetime
 
 from django.conf import settings
 
-from myapp.models import HotArticle, Platform
+from myapp.models import HotArticle, Platform, TrendAnalysis
+from myapp.services.analysis import insight_text
 
 
 def build_report() -> str:
@@ -19,13 +20,19 @@ def build_report() -> str:
     today_str = datetime.now().strftime('%Y年%m月%d日')
     lines = [f'📊 每日热点速报 ({today_str})', '']
 
-    # 收集所有平台的 AI 摘要（含趋势洞察和跨平台洞察）
+    # AI 趋势洞察：优先最新分析快照（trend_insight），回退旧文章级 ai_summary
     ai_notes: list[str] = []
-    summaries = HotArticle.objects.exclude(ai_summary='').order_by('-heat_score')
-    for s in summaries:
-        text = s.ai_summary.strip()
-        if text and text not in ai_notes:
+    snapshot = TrendAnalysis.objects.first()
+    if snapshot is not None:
+        text = insight_text(snapshot.payload.get('trend_insight') or {})
+        if text:
             ai_notes.append(text)
+    if not ai_notes:
+        summaries = HotArticle.objects.exclude(ai_summary='').order_by('-heat_score')
+        for s in summaries:
+            text = s.ai_summary.strip()
+            if text and text not in ai_notes:
+                ai_notes.append(text)
 
     for p in Platform.objects.filter(is_active=True):
         top5 = HotArticle.objects.filter(platform=p).order_by('-heat_score')[:5]

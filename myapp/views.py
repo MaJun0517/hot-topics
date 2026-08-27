@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 from pathlib import Path
 
 import django_filters
@@ -17,6 +18,7 @@ from rest_framework.response import Response
 from myapp.models import (
     Platform, HotArticle, NewsItem, Source,
     AiApproval, AiConversation, AiMessage, AiToolRun, AiUsage,
+    TrendAnalysis,
 )
 from myapp.services import ingest
 from myapp.services.ai_agent.repo import (
@@ -101,15 +103,15 @@ def user_info(request):
 
 @api_view(['POST'])
 def refresh_data(request):
-    """一键刷新：抓取 → AI 分析(含 LLM) → 飞书推送"""
+    """一键刷新：抓取热榜 + 新闻漏斗（run_refresh 只返回 {fetch, news}）"""
     try:
         result = ingest.run_refresh()
         return Response({
             'success': True,
-            'message': '数据刷新 & AI 分析 & 飞书推送完成',
-            'detail': result['feishu'],
-            'fetch': result['fetch'],
-            'analyze': result['analyze'],
+            'message': '数据刷新完成',
+            'detail': None,
+            'fetch': result.get('fetch'),
+            'news': result.get('news'),
         })
     except Exception as e:
         return Response(
@@ -118,22 +120,37 @@ def refresh_data(request):
         )
 
 
-@api_view(['POST'])
-def analyze_articles(request):
-    """触发 AI 分析（关键词提取 + 情感分析；?llm=1 或 body.llm=true 时含 LLM 摘要）"""
-    with_llm = (
-        request.query_params.get('llm') == '1'
-        or (request.data or {}).get('llm') is True
-    )
-    try:
-        result = ingest.analyze_all(with_llm=with_llm)
+@api_view(['GET'])
+def ai_analysis_overview(request):
+    """AI 分析快照（GET 不触发计算）：最新快照 + 新鲜度状态。"""
+    fresh_minutes = settings.AI_ANALYSIS_FRESH_MINUTES
+    snapshot = TrendAnalysis.objects.first()
+    if snapshot is None:
         return Response({
-            'success': True,
-            'message': 'AI 分析完成',
-            'analyzed': result['analyzed'],
-            'platforms': result['platforms'],
-            'llm_enabled': result['llm_enabled'],
-            'llm_summaries_written': result['llm_summaries_written'],
+            'exists': False, 'is_fresh': False, 'stale': True,
+            'generated_at': None, 'fresh_window_minutes': fresh_minutes, 'data': None,
+        })
+    stale = timezone.now() - snapshot.generated_at > timedelta(minutes=fresh_minutes)
+    return Response({
+        'exists': True, 'is_fresh': not stale, 'stale': stale,
+        'generated_at': snapshot.generated_at.isoformat(),
+        'fresh_window_minutes': fresh_minutes,
+        'data': snapshot.payload,
+    })
+
+
+@api_view(['POST'])
+def ai_analysis_run(request):
+    """手动触发 AI 分析（幂等覆盖最新快照）。LLM 失败已降级，正常不会 500。"""
+    try:
+        from myapp.services import analysis
+        payload = analysis.run_analysis()
+        analysis.save_snapshot(payload)
+        return Response({
+            'exists': True, 'is_fresh': True, 'stale': False,
+            'generated_at': payload['generated_at'],
+            'fresh_window_minutes': settings.AI_ANALYSIS_FRESH_MINUTES,
+            'data': payload,
         })
     except Exception as e:
         return Response(

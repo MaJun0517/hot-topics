@@ -80,7 +80,7 @@ class AISelectTest(TestCase):
             _item('银行下调存款利率', 'https://b.com/2'),
         ])
         self.assertEqual(len(clusters), 2)
-        with patch('myapp.services.news.llm_enabled', return_value=False):
+        with patch('myapp.services.news.llm_available', return_value=False):
             selected = news.ai_select(clusters)
         self.assertEqual(len(selected), 2)
         self.assertTrue(any(s['is_digest'] for s in selected))
@@ -88,8 +88,8 @@ class AISelectTest(TestCase):
     def test_llm_json_parsed(self):
         clusters = news.cluster([_item('标题一 关键词 ABC', 'https://a.com/1')])
         raw = '{"items":[{"idx":0,"importance":9,"summary":"重点","reason":"影响大"}]}'
-        with patch('myapp.services.news.llm_enabled', return_value=True), \
-             patch('myapp.services.news.call_llm_sync', return_value=raw):
+        with patch('myapp.services.news.llm_available', return_value=True), \
+             patch('myapp.services.news.invoke_sync', return_value=raw):
             selected = news.ai_select(clusters)
         self.assertEqual(len(selected), 1)
         self.assertEqual(selected[0]['importance'], 9)

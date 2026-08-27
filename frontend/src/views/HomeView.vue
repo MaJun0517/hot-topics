@@ -4,7 +4,12 @@
     <StatsStrip :stats="stats" />
 
     <div class="home-layout">
-      <!-- 左栏：聚合内容 -->
+      <!-- 左栏：AI 分析 -->
+      <div class="side-col">
+        <AiTrendCard :analysis="analysis" :loading="analysisBusy" @refresh="handleRunAnalysis" />
+      </div>
+
+      <!-- 右栏：聚合内容 -->
       <div class="main-col">
         <!-- 各平台热榜（主内容，2×2 大卡） -->
         <section class="home-section">
@@ -67,11 +72,6 @@
           </div>
         </section>
       </div>
-
-      <!-- 右栏：AI 分析 -->
-      <div class="side-col">
-        <AiTrendCard :data="trends" />
-      </div>
     </div>
 
     <!-- 悬浮提示：跟随鼠标（双击打开） -->
@@ -83,7 +83,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api'
-import { getPlatforms, getArticles, getNewsSources, getNews, getTrends } from '../api'
+import { getPlatforms, getArticles, getNewsSources, getNews, getAiAnalysis, runAiAnalysis } from '../api'
 import { getHomeCache, setHomeCache } from '../utils/homeCache'
 import { usePlatformModal } from '../stores/platformModal'
 import { useNewsModal } from '../stores/newsModal'
@@ -100,7 +100,8 @@ const globalArticles = ref([])
 const newsCards = ref([])
 const totalCount = ref(0)
 const loaded = ref(false)
-const trends = ref(null)
+const analysis = ref(null)
+const analysisBusy = ref(false)
 const addedToday = ref(0)
 const totalHeat = ref(0)
 // 悬浮提示（跟随鼠标）：延迟出现、短暂显示后自动消失，不抢眼
@@ -139,7 +140,7 @@ if (cached) {
   sources.value = cached.sources
   globalArticles.value = cached.globalArticles
   totalCount.value = cached.totalCount
-  trends.value = cached.trends
+  analysis.value = cached.analysis || null
   newsCards.value = cached.newsCards || []
   addedToday.value = cached.addedToday
   totalHeat.value = cached.totalHeat
@@ -162,7 +163,7 @@ const platformCards = computed(() => {
   for (const a of globalArticles.value) {
     const slug = a.platform_slug || a.platform
     if (!map[slug]) map[slug] = []
-    if (map[slug].length < 8) map[slug].push(a)
+    if (map[slug].length < 100) map[slug].push(a)
   }
   return platforms.value
     .filter(p => p.category === 'hot')
@@ -222,7 +223,7 @@ async function fetchNewsCardsData() {
   const srcs = (await getNewsSources().catch(() => [])) || []
   return Promise.all(srcs.map(async s => ({
     ...s,
-    items: (await getNews({ source: s.source_name, page_size: 5, ordering: '-published_at' })
+    items: (await getNews({ source: s.source_name, page_size: 100, ordering: '-published_at' })
       .catch(() => ({ results: [] }))).results || [],
   })))
 }
@@ -232,7 +233,7 @@ function applyHomeData(data) {
   sources.value = data.sources
   globalArticles.value = data.globalArticles
   totalCount.value = data.totalCount
-  trends.value = data.trends
+  analysis.value = data.analysis
   newsCards.value = data.newsCards || []
   addedToday.value = data.addedToday
   totalHeat.value = data.totalHeat
@@ -240,17 +241,17 @@ function applyHomeData(data) {
 }
 
 async function fetchHomeData() {
-  const [plat, col, tr, countRes] = await Promise.all([
+  const [plat, col, aiAnalysis, countRes] = await Promise.all([
     getPlatforms().catch(() => []),
     api.get('/collection-status/').then(r => r.data).catch(() => ({ sources: [] })),
-    getTrends(null).catch(() => null),
+    getAiAnalysis().catch(() => null),
     getArticles({ ordering: '-heat_score', page_size: 1 }).catch(() => ({ count: 0 })),
   ])
   // 每平台单独取 Top8，避免被高热度平台霸榜导致其它平台卡稀疏
   const hotPlatforms = (plat || []).filter(p => p.category === 'hot')
   const perPlatform = await Promise.all(
     hotPlatforms.map(p =>
-      getArticles({ platform: p.slug, page_size: 8 })
+      getArticles({ platform: p.slug, page_size: 100 })
         .then(r => r.results || [])
         .catch(() => [])
     )
@@ -263,10 +264,22 @@ async function fetchHomeData() {
     sources: col.sources || [],
     globalArticles,
     totalCount: countRes.count || 0,
-    trends: tr,
+    analysis: aiAnalysis,
     newsCards,
     addedToday: globalArticles.filter(a => (a.created_at || '').slice(0, 10) === todayStr).length,
     totalHeat: globalArticles.reduce((s, a) => s + (a.heat_score || 0), 0),
+  }
+}
+
+async function handleRunAnalysis() {
+  if (analysisBusy.value) return
+  analysisBusy.value = true
+  try {
+    const r = await runAiAnalysis()
+    analysis.value = r
+    setHomeCache({ ...getHomeCache(), analysis: r })
+  } finally {
+    analysisBusy.value = false
   }
 }
 
@@ -297,7 +310,7 @@ onMounted(async () => {
   min-width: 0;
 }
 .side-col {
-  flex: 0 0 280px;
+  flex: 0 0 255px;
 }
 
 .home-section {
@@ -360,12 +373,28 @@ onMounted(async () => {
   list-style: none;
   padding: 0;
   margin: 0;
+  /* 单个新闻卡片内部滚动：固定可视高度，超出滚动 */
+  max-height: 220px;
+  overflow-y: auto;
+}
+.nc-list::-webkit-scrollbar {
+  width: 6px;
+}
+.nc-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.nc-list::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 3px;
+}
+.nc-list::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
 }
 .nc-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 6px 14px;
   transition: background 0.15s;
 }
 .nc-row:hover {
@@ -456,12 +485,28 @@ onMounted(async () => {
   list-style: none;
   padding: 0;
   margin: 0;
+  /* 单个卡片内部滚动：固定可视高度，超出滚动 */
+  max-height: 220px;
+  overflow-y: auto;
+}
+.pc-list::-webkit-scrollbar {
+  width: 6px;
+}
+.pc-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.pc-list::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 3px;
+}
+.pc-list::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
 }
 .pc-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 6px 14px;
   cursor: pointer;
   transition: background 0.15s;
 }

@@ -22,7 +22,7 @@
 | 🤖 **AI 工作台** | LangGraph 智能体（DeepSeek fast/reason）+ 工具注册表 + **类 Claude 写操作审批** + SSE 流式聊天 + 节点式消息 |
 | 🏗️ **App Shell UI** | 可收起侧栏 + 顶栏平台标签 + 设置弹窗（系统设置/账号管理）+ **深色模式**（令牌层覆盖，localStorage 持久化） |
 | 🔓 **匿名可用** | 全站无需登录即可使用（AI 工作台会话归属 guest 作用域）；登录可选，用于个人会话持久化 |
-| 🔄 **一键采集** | 侧栏一键采集触发后端并发拉取 + 新闻漏斗（进程内编排；AI 分析/飞书推送已暂移出采集链路） |
+| 🔄 **一键采集** | 侧栏一键采集触发后端并发拉取 + 新闻漏斗（进程内编排；AI 分析独立手动触发，飞书推送手动） |
 
 ---
 
@@ -96,7 +96,7 @@ Django 6 / DRF / PostgreSQL 18
 ## 🧪 测试
 
 ```bash
-python manage.py test myapp.tests      # 171 个测试，全部通过
+python manage.py test myapp.tests      # 183 个测试，全部通过
 ```
 
 ---

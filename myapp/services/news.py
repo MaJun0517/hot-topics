@@ -20,15 +20,16 @@ from django.conf import settings
 from django.utils import timezone
 
 from myapp.models import HotArticle, NewsItem, Source
-from myapp.services.ai import call_llm_sync, extract_keywords, llm_enabled
+from myapp.services.ai import extract_keywords
+from myapp.services.ai_agent.llm import invoke_sync, llm_available
 from myapp.services.collectors import run_source
 
 logger = logging.getLogger(__name__)
 
 # ---- 漏斗参数 ----
-# 新鲜度窗口与保留窗口(NEWS_RETENTION_DAYS=7)对齐：RSS 源（如少数派 Matrix）是精选内容，
-# 常滞后 2-5 天，窗口太紧会把合法内容全滤掉。筛龄由 AI 精筛 + 排序 + 保留裁剪负责。
-NEWS_FRESHNESS_HOURS = 168           # 只看近 7 天内的内容
+# 新鲜度窗口：新闻模块现只保留官方权威源（实时发布，无 RSS 精选滞后问题），
+# 3 天窗口内内容才进漏斗；超龄由 AI 精筛 + 排序 + 保留裁剪负责。
+NEWS_FRESHNESS_HOURS = 72            # 只看近 3 天内的内容
 NEWS_DIGEST_TOP_N = 12               # 每日要闻总条数（官方+科技两个区块各半）
 NEWS_DIGEST_PER_CATEGORY = 6         # 每个分类区块独立取前 N 入选要闻
 NEWS_AI_CANDIDATE_CAP = 40           # AI 精筛候选上限（成本护栏）
@@ -38,15 +39,6 @@ NEWS_MIN_TITLE_LEN = 6               # 标题最短长度
 NEWS_MAX_BORROW_HEAT = 1_000_000     # 借热度上限（防单条爆炸）
 # 聚合站/导航页黑名单（垃圾源）
 NEWS_BLOCKED_HOSTS = {'rebang.today', 'tophub.today'}
-
-# AI 企业源：只保留"产品/发布级"信息，过滤 API 文档/功能说明类噪音
-# （如 DeepSeek 的 "FIM 补全（Beta）"/"Files API"，用户视角属于没用的 API 指南）
-AI_COMPANY_SOURCES = {'OpenAI', 'DeepSeek', 'Anthropic', 'Google DeepMind'}
-AI_DOC_NOISE_KEYWORDS = (
-    'api', 'beta', 'sdk', '指南', '文档', '教程', '参考', '快速开始', '示例',
-    '接入', 'changelog', '更新日志', 'tutorial', 'documentation', 'reference',
-    'getting started', 'getting-started',
-)
 
 
 # ---------- 1. 采集 ----------
@@ -98,15 +90,6 @@ def hard_filter(items: list[dict]) -> list[dict]:
             host = ''
         if host in NEWS_BLOCKED_HOSTS:
             continue
-        # AI 企业源：过滤 API 文档/功能说明类噪音（产品为主）。
-        # 标题关键词 + URL 文档路径双保险（如 DeepSeek 的 feed 全是 api-docs.deepseek.com/guides/ 页）
-        if it.get('source_name') in AI_COMPANY_SOURCES:
-            low_title = title.lower()
-            low_url = (it.get('url') or '').lower()
-            if any(kw in low_title for kw in AI_DOC_NOISE_KEYWORDS):
-                continue
-            if any(marker in low_url for marker in ('/guides/', '/docs/', 'api-docs.')):
-                continue
         out.append(it)
     return out
 
@@ -227,13 +210,12 @@ def _build_select_prompt(cand: list[dict]) -> str:
     return (
         "你是中文资讯主编。以下是今日候选新闻（同事件已聚类为一行），请对每条给出"
         " importance（1-10，越高越重要，综合新闻价值/影响力/新颖性）。\n"
-        "判断原则：**产品为主**——新产品/模型发布、开源、重大能力上线、定价调整、"
-        "重要公司动态（融资/合作/人事）优先；API 文档、开发指南、教程、版本号小改动视为噪音给低分。\n\n"
+        "判断原则：**重大事件优先**——突发/灾情/时政/政策/国际大事、民生关注度高、"
+        "影响力大者优先；琐碎日常、纯地方性、时效性弱的报道给低分。\n\n"
         + "\n".join(lines) +
         '\n\n只输出 JSON（不要其它文字，每条都要有）：{"items":[{"idx":<数字>,'
         '"importance":<1-10整数>,"summary":"<一句中文摘要>","reason":"<一句评分理由>"}]}。'
-        f'importance 排前 {NEWS_DIGEST_PER_CATEGORY} 的官方新闻 + 排前 '
-        f'{NEWS_DIGEST_PER_CATEGORY} 的科技新闻将入选每日要闻。'
+        f'importance 排前 {NEWS_DIGEST_PER_CATEGORY} 的候选将入选每日要闻。'
     )
 
 
@@ -283,9 +265,8 @@ def ai_select(clusters: list[dict]) -> list[dict]:
 
     # 候选打分（LLM 按 prompt 中的位置 idx 评分）
     scored: dict[int, dict] = {}
-    if llm_enabled():
-        raw = call_llm_sync(_build_select_prompt(cand), max_tokens=2000,
-                            temperature=0.3)
+    if llm_available():
+        raw = invoke_sync(None, _build_select_prompt(cand))
         scored = _parse_select_json(raw)
         if scored:
             logger.info('news ai_select: LLM 打分 %d/%d 条', len(scored), len(cand))

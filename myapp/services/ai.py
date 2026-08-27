@@ -1,24 +1,24 @@
+"""AI 规则层 — 关键词提取 + 情感分析（纯规则，无 LLM）。
+
+LLM 能力（趋势解读/新闻精筛）统一走 `ai_agent/`（DeepSeek 单链路），
+本模块只保留免费的 jieba/词典规则，供 AI 分析服务与新闻漏斗复用。
 """
-AI 服务层 — 热点内容智能分析
+from __future__ import annotations
 
-功能：
-  - 关键词提取 (jieba TF-IDF)
-  - 热点趋势摘要 (LLM API)
-  - 情感倾向分析 (基于词典)
-
-LLM 后端支持：OpenAI / Anthropic / DeepSeek / Ollama 等兼容 API。
-通过 .env 配置，可选启用。
-"""
-
-import logging
+import re
 from typing import Any
 
 import jieba
 import jieba.analyse
-import httpx
-from django.conf import settings
 
-logger = logging.getLogger(__name__)
+# jieba 自定义实体词：品牌/机构/领域词，避免被错误切分（如 英伟达 → 伟达）
+_EXTRA_ENTITIES = (
+    '英伟达', '特斯拉', '苹果', '华为', '小米', '谷歌', '微软', 'OpenAI',
+    '阿里巴巴', '腾讯', '京东', '比亚迪', '宁德时代', '茅台', '美联储',
+    '泥石流', '山洪', '堰塞湖', '台风', '失联', '救援',
+)
+for _w in _EXTRA_ENTITIES:
+    jieba.add_word(_w)
 
 # ---- 停用词（常见中文无意义词汇 + 英文干扰词 + 平台名）----
 STOP_WORDS = {
@@ -43,17 +43,12 @@ STOP_WORDS = {
 }
 
 
-def _llm_enabled() -> bool:
-    """LLM 是否启用 — 统一从 django settings 读取（单一配置源，见 settings.AI_LLM_*）"""
-    return bool(settings.AI_LLM_ENABLED and settings.AI_LLM_API_KEY)
-
-
-def llm_enabled() -> bool:
-    """公开的 LLM 可用性判断，供管理命令/编排层使用"""
-    return _llm_enabled()
-
-
 # ---- jieba 关键词提取 ----
+
+def _valid_keyword(kw: str) -> bool:
+    """关键词有效性：非停用词、长度≥2、非纯数字（265/157 之类碎片）。"""
+    return kw not in STOP_WORDS and len(kw) >= 2 and not re.fullmatch(r'\d+(?:\.\d+)?', kw)
+
 
 def extract_keywords(title: str, summary: str = '', topk: int = 5) -> list[str]:
     """使用 jieba TF-IDF 从标题和摘要中提取关键词"""
@@ -64,12 +59,8 @@ def extract_keywords(title: str, summary: str = '', topk: int = 5) -> list[str]:
     # TF-IDF 提取
     keywords = jieba.analyse.extract_tags(text, topK=topk, withWeight=False)
 
-    # 排除停用词和过短词
-    result = []
-    for kw in keywords:
-        if kw not in STOP_WORDS and len(kw) >= 2:
-            result.append(kw)
-    return result[:topk]
+    # 排除停用词/过短词/纯数字
+    return [kw for kw in keywords if _valid_keyword(kw)][:topk]
 
 
 def extract_keywords_batch(
@@ -82,7 +73,7 @@ def extract_keywords_batch(
         return []
 
     keywords = jieba.analyse.extract_tags(all_text, topK=topk, withWeight=False)
-    return [kw for kw in keywords if kw not in STOP_WORDS and len(kw) >= 2]
+    return [kw for kw in keywords if _valid_keyword(kw)]
 
 
 # ---- 情感分析 ----
@@ -127,67 +118,6 @@ def analyze_sentiment(title: str, summary: str = '') -> str:
     return 'neutral'
 
 
-# ---- LLM 热点摘要生成 ----
-
-async def _call_llm(
-    prompt: str,
-    max_tokens: int = 300,
-    system_prompt: str | None = None,
-    temperature: float = 0.7,
-) -> str | None:
-    """调用 LLM API 生成文本"""
-    if not _llm_enabled():
-        return None
-
-    headers = {
-        'Authorization': f'Bearer {settings.AI_LLM_API_KEY}',
-        'Content-Type': 'application/json',
-    }
-    payload = {
-        'model': settings.AI_LLM_MODEL,
-        'messages': [
-            {
-                'role': 'system',
-                'content': system_prompt or '你是一个中文热点趋势分析助手。请用简洁专业的语言回复，控制在一段话以内。',
-            },
-            {'role': 'user', 'content': prompt},
-        ],
-        'max_tokens': max_tokens,
-        'temperature': temperature,
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.post(settings.AI_LLM_API_URL, json=payload, headers=headers)
-            if r.status_code == 200:
-                data = r.json()
-                return data['choices'][0]['message']['content'].strip()
-            else:
-                logger.warning(f'LLM API error: {r.status_code} {r.text[:200]}')
-                return None
-    except Exception as e:
-        logger.warning(f'LLM call failed: {e}')
-        return None
-
-
-def call_llm_sync(
-    prompt: str,
-    max_tokens: int = 300,
-    system_prompt: str | None = None,
-    temperature: float = 0.7,
-) -> str | None:
-    """同步包装器，供 Django 管理命令使用"""
-    import asyncio
-    try:
-        return asyncio.run(_call_llm(
-            prompt, max_tokens=max_tokens,
-            system_prompt=system_prompt, temperature=temperature,
-        ))
-    except Exception as e:
-        logger.warning(f'LLM sync call failed: {e}')
-        return None
-
-
 # ---- 文章级别分析 ----
 
 def analyze_article(title: str, summary: str = '') -> dict[str, Any]:
@@ -196,52 +126,3 @@ def analyze_article(title: str, summary: str = '') -> dict[str, Any]:
         'keywords': extract_keywords(title, summary),
         'sentiment': analyze_sentiment(title, summary),
     }
-
-
-# ---- 趋势摘要生成 ----
-
-def generate_trend_summary(
-    platform_name: str,
-    articles: list[dict[str, Any]],
-) -> str | None:
-    """生成某个平台的热点趋势摘要（LLM）"""
-    if not articles or not _llm_enabled():
-        return None
-
-    titles = '\n'.join(
-        f'{i+1}. {a["title"]} (热度:{a.get("heat_score",0)})'
-        for i, a in enumerate(articles[:10])
-    )
-    prompt = (
-        f'以下是"{platform_name}"平台当前最热门的 {len(articles[:10])} 条内容：\n\n'
-        f'{titles}\n\n'
-        f'请用 2-3 句话概括该平台当前的热点趋势和主要话题方向。'
-    )
-
-    return call_llm_sync(prompt)
-
-
-def generate_cross_platform_insight(
-    platform_articles: dict[str, list[dict[str, Any]]],
-) -> str | None:
-    """生成跨平台热点洞察（LLM）"""
-    if not platform_articles or not _llm_enabled():
-        return None
-
-    parts = []
-    for platform_name, articles in platform_articles.items():
-        if not articles:
-            continue
-        top3 = '、'.join(a['title'][:30] for a in articles[:3])
-        parts.append(f'• {platform_name}: {top3}')
-
-    if not parts:
-        return None
-
-    prompt = (
-        '以下是各平台当前的热点内容（各取 Top 3）：\n\n'
-        + '\n'.join(parts)
-        + '\n\n请分析：各平台热点之间有何异同？有没有跨平台的共同话题？用 3-4 句话总结。'
-    )
-
-    return call_llm_sync(prompt)

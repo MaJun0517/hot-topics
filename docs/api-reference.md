@@ -10,8 +10,9 @@
 | /api/trends/ | GET | 无 | AI 趋势概览（关键词云+情感分布+LLM摘要+Top5文章） |
 | /api/trends/?platform=weibo | GET | 无 | 单平台趋势概览 |
 | /api/collection-status/ | GET | 无 | 采集状态（源健康 + 上升话题，返回 {sources, rising_topics}） |
-| /api/refresh/ | POST | Token | 一键刷新（ingest.run_refresh()：抓取热榜 + 新闻漏斗，进程内） |
-| /api/analyze/ | POST | Token | 触发 AI 分析（?llm=1 或 body.llm=true 时含 LLM 摘要） |
+| /api/refresh/ | POST | 无 | 一键刷新（ingest.run_refresh()：抓取热榜 + 新闻漏斗，进程内；返回 `{success, message, detail, fetch, news}`） |
+| /api/ai-analysis/ | GET | 无 | AI 分析快照 + 新鲜度（`{exists, is_fresh, stale, generated_at, fresh_window_minutes, data}`；GET 不触发计算） |
+| /api/ai-analysis/run/ | POST | 无 | 手动触发 AI 分析（幂等覆盖最新快照；DeepSeek 未配置时趋势解读走规则兜底） |
 | /api/auth/register/ | POST | 无 | 注册 |
 | /api/auth/login/ | POST | 无 | 登录 |
 | /api/auth/logout/ | POST | Token | 退出 |
@@ -47,6 +48,39 @@
 
 分页默认 page_size=10（`page_size` 参数可调，上限 100）。文章列表支持 `?platform=`、`?q=`（标题/摘要搜索）、`?ordering=`（heat_score/published_at/created_at）。资讯列表支持 `?source=`（来源名）、`?digest=`、`?q=`、`?ordering=`（ai_importance/heat_score/published_at）。
 
+## /api/ai-analysis/ 响应结构
+
+```json
+{
+  "exists": true,
+  "is_fresh": true,          // now - generated_at <= AI_ANALYSIS_FRESH_MINUTES(默认60)
+  "stale": false,
+  "generated_at": "2026-08-27T09:30:00+08:00",
+  "fresh_window_minutes": 60,
+  "data": {
+    "generated_at": "ISO8601",
+    "analyzed_count": 40,
+    "trend_insight": {
+      "hot": {
+        "points": [
+          {"label": "共同焦点", "text": "跨平台整合要点（各自成段）"},
+          {"label": "平台差异", "text": "…"},
+          {"label": "值得关注", "text": "…"}
+        ],
+        "per_platform": {"微博": "该平台详细总结（2-3句）", "百度": "…", "抖音": "…", "B站": "…"}
+      },
+      "news": "今日新闻整合一段话（≤150字）",
+      "llm": true                                  // llm=false 表示规则兜底
+    },
+    "keywords": [{"name": "泥石流", "value": 12.5}],             // 词云加权（过滤纯数字）
+    "sentiment": {"positive": 8, "neutral": 29, "negative": 3},
+    "rising_topics": [{"title": "…", "platform": "weibo", "heat": 123, "growth_ratio": 1.2, "first_seen_at": "…"}]
+  }
+}
+```
+
+无快照：`{"exists": false, "is_fresh": false, "stale": true, "generated_at": null, "fresh_window_minutes": 60, "data": null}`。
+
 ## /api/trends/ 响应结构
 
 ```json
@@ -55,16 +89,12 @@
   "analyzed_count": 20,
   "top_keywords": ["关键词A", "关键词B"],
   "sentiment": {"positive": 3, "negative": 1, "neutral": 16},
-  "trend_summaries": [
-    "[Cross] 各平台热点差异明显...",   // 跨平台洞察置顶（按 ai_summary_type=cross 识别，兼容旧前缀）
-    "[头条] 当前头条平台热点集中在...",
-    "[微博] 当前微博热点呈现..."
-  ],
+  "trend_summaries": ["今日热点集中在…"],   // 有快照时 = 最新 trend_insight 压平文本（insight_text）
   "articles": []
 }
 ```
 
-`trend_summaries` 来自所有有 `ai_summary` 的文章（非仅 Top20）。跨平台洞察用 `ai_summary_type='cross'` 字段识别并置顶。
+`/api/trends/`（AI 工作台 `get_trend_overview` 工具的后端）优先读最新 `TrendAnalysis` 快照（趋势解读置顶 + 加权词云 + 情感）；无快照时回退文章级 `ai_summary` 聚合（兼容历史数据）。
 
 ## 前端超时配置
 
@@ -73,7 +103,7 @@
 | 接口 | 超时 | 原因 |
 |------|------|------|
 | 全局默认 | 30s | 普通 CRUD 请求 |
-| `/api/refresh/` | 300s | 抓取并发 + LLM 摘要最多 ~7 次串行调用(每次≤30s)，前端超时需覆盖后端最坏情况 |
-| `/api/analyze/` | 120s | jieba 分词 + 可选 LLM API 调用 |
+| `/api/refresh/` | 300s | 抓取并发 + 新闻漏斗，前端超时需覆盖后端最坏情况 |
+| `/api/ai-analysis/run/` | 120s | jieba 分词 + 一次 DeepSeek 趋势解读调用 |
 
-后端 `/api/refresh/` 进程内同步执行，最坏 ~5 分钟（LLM 串行）；真正解耦需改为后台任务/定时采集（后续优化项）。
+后端 `/api/refresh/` 进程内同步执行，最坏 ~2 分钟；真正解耦需改为后台任务/定时采集（后续优化项）。

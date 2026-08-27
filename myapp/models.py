@@ -271,3 +271,21 @@ class AiApproval(models.Model):
         ordering = ['-id']
         verbose_name = 'AI审批'
         verbose_name_plural = 'AI审批'
+
+
+class TrendAnalysis(models.Model):
+    """AI 分析快照（单行最新）。手动「AI 分析」生成的四块内容（趋势解读/关键词/情感/上升话题）。
+
+    与 HotArticle.ai_* 字段解耦：分析结果整体快照持久化，前端 GET 直接展示；
+    新鲜度窗口内不重算（settings.AI_ANALYSIS_FRESH_MINUTES）。
+    """
+    generated_at = models.DateTimeField(db_index=True, verbose_name='生成时间')
+    payload = models.JSONField(default=dict, verbose_name='分析快照')
+
+    class Meta:
+        ordering = ['-generated_at']
+        verbose_name = 'AI 分析快照'
+        verbose_name_plural = 'AI 分析快照'
+
+    def __str__(self):
+        return f'TrendAnalysis@{self.generated_at}'

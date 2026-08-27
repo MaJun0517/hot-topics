@@ -1,5 +1,24 @@
 # 已知问题 & 修复记录
 
+## 2026-08-27 AI 分析迭代：趋势解读拆热点+新闻 / 关键词修复 / 上升话题排序
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 趋势解读只有单一整段，未区分热点与新闻 | LLM 只喂 15 条全局 Top40 标题，没有按平台、也没有新闻维度 | **拆两段**：🔥热点（每平台各取 Top5，`per_platform` 各一句话 + `overview` 跨平台整合）+ 📰新闻（今日要闻直接整合）；LLM 输出 JSON `{hot:{per_platform,overview}, news}`，容错解析 + 规则兜底；`insight_text()` 压平成文本供 trends/feishu 等旧消费方 |
+| 全局 Top40 按热度排序挤掉低热度平台（微博常缺席） | douyin/bilibili 热度远高于 weibo，低热度平台进不了 Top40 | 热点块改**每平台各取 Top5**（`_load_hot_by_platform`），四平台都进趋势解读 |
+| 关键词碎片：英伟达→伟达、265/157 数字、人失联 | jieba 无品牌词切分 + TF-IDF 把数字当词 + 分词碎片 | `jieba.add_word` 实体词表（英伟达/特斯拉/泥石流/失联等 20 个）；`_valid_keyword` 过滤纯数字与停用词；关键词云与文章级关键词同步过滤 |
+| 上升话题顺序看似随机 + 缺排名数字 | 新上榜项 score 全为 2.0，无次级排序；前端未显示排名 | `detect_rising_topics` 排序改 `(score, heat)` 双键降序（同档按热度）；前端上升话题列表加排名数字 1-N（前 3 高亮） |
+
+## 2026-08-27 AI 分析模块重构：手动触发 + 新鲜度缓存
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 首页「AI 分析」区块长期空态 | AI 关键词/情感分析 2026-08-26 从采集链路移除后无数据源，`AiTrendCard` 恒显示「暂无分析数据」 | **重构为手动触发 + 新鲜度缓存**：新增 `TrendAnalysis` 快照模型（单行最新）+ `services/analysis.py`（四块内容：趋势解读/关键词云/情感分布/上升话题，复用 `ai_agent` 纯函数工具 + DeepSeek 单链路）+ `GET /api/ai-analysis/`（快照+新鲜度，GET 不触发计算）+ `POST /api/ai-analysis/run/`（手动重算，幂等覆盖）；首页卡片升级为多区块（趋势解读 + 词云 + 情感环形 + 上升话题 + 重新分析按钮 + 新鲜徽标），复用闲置的 `WordCloud/DonutChart/chartTheme` |
+| `refresh_data` 一键采集 500 | 视图仍读 `result['feishu']/['analyze']`，而 `run_refresh()` 只返回 `{fetch, news}` → KeyError | 改为 `.get()` + 移除不存在的键，返回 `{success, message, detail, fetch, news}`；新增回归测试 |
+| 两套 LLM 配置并存 | 旧 `ai.py` 走 `AI_LLM_*`（httpx 直连），工作台走 `DEEPSEEK_*`（langchain） | **统一 DeepSeek 单链路**：新增 `ai_agent/llm.py`（`invoke_sync`/`llm_available`），news 漏斗 AI 精筛与趋势解读共用；删 `ai.py` 的 LLM 函数、`ingest.analyze_all/_generate_llm_trends`、`/api/analyze/` 端点与 `AI_LLM_*` 配置；`ai.py` 保留纯规则（关键词/情感）；`analyze_hot` 命令重写为调 `analysis.run_analysis()` |
+| 旧 `ai_summary` 停止写入后消费方断供 | 飞书速报「AI 趋势洞察」段 + 工作台 `get_trend_overview` 工具读文章级 `ai_summary` | **一并适配**：`trends.trend_overview` 优先读 `TrendAnalysis.payload`（趋势解读置顶 + 加权词云 + 情感），无快照回退文章级聚合；`feishu.build_report` AI 趋势段优先读快照 `trend_insight.text`；文章级 `ai_keywords/ai_sentiment` 仍在每次分析时回写（保住 `/api/articles/` chip、export_report） |
+| 前端死代码 | `TrendSidebar`、`charts/` 部分组件、`analyzeArticles/getHeatHistory/getTrends` 无人引用 | 删除 `TrendSidebar.vue`、`charts/BarChart.vue`、`charts/LineChart.vue`、`api/index.js` 的 `analyzeArticles/getHeatHistory/getTrends`；保留 `WordCloud/DonutChart/BaseChart/chartTheme` 供新卡片复用 |
+
 ## 2026-08-26 新闻模块改热榜方式：来源卡片 + 弹窗
 
 | 问题/改动 | 根因/说明 | 修复/状态 |

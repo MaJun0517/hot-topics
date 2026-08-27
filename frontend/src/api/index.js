@@ -76,20 +76,14 @@ export function refreshData() {
   return api.post('/refresh/', null, { timeout: 300000 }).then(r => r.data)
 }
 
-// --------- AI APIs ---------
+// --------- AI 分析（首页趋势快照）---------
 
-export function analyzeArticles() {
-  return api.post('/analyze/', null, { timeout: 120000 }).then(r => r.data)
+export function getAiAnalysis() {
+  return api.get('/ai-analysis/').then(r => r.data)
 }
 
-export function getTrends(platform = null) {
-  const params = {}
-  if (platform) params.platform = platform
-  return api.get('/trends/', { params }).then(r => r.data)
-}
-
-export function getHeatHistory(days = 7) {
-  return api.get('/heat-history/', { params: { days } }).then(r => r.data)
+export function runAiAnalysis() {
+  return api.post('/ai-analysis/run/', null, { timeout: 120000 }).then(r => r.data)
 }
 
 export default api

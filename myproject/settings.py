@@ -43,11 +43,8 @@ env = environ.Env(
     PLAYWRIGHT_TIMEOUT_MS=(int, 30000),
     # 新闻模块：保留窗口（天）
     NEWS_RETENTION_DAYS=(int, 7),
-    # AI 服务
-    AI_LLM_ENABLED=(bool, False),
-    AI_LLM_API_URL=(str, 'https://api.openai.com/v1/chat/completions'),
-    AI_LLM_API_KEY=(str, ''),
-    AI_LLM_MODEL=(str, 'gpt-4o-mini'),
+    # AI 分析快照新鲜度窗口（分钟；窗口内 GET 直接展示不重算，过期后用户点按钮重算）
+    AI_ANALYSIS_FRESH_MINUTES=(int, 60),
     # AI 工作台（DeepSeek + LangGraph）
     DEEPSEEK_API_KEY=(str, ''),
     DEEPSEEK_BASE_URL=(str, 'https://api.deepseek.com'),
@@ -202,12 +199,6 @@ LOGGING = {
     },
 }
 
-# ---- AI 服务配置 ----
-AI_LLM_ENABLED = env('AI_LLM_ENABLED')
-AI_LLM_API_URL = env('AI_LLM_API_URL')
-AI_LLM_API_KEY = env('AI_LLM_API_KEY')
-AI_LLM_MODEL = env('AI_LLM_MODEL')
-
 # ---- AI 工作台配置（DeepSeek + LangGraph）----
 DEEPSEEK_API_KEY = env('DEEPSEEK_API_KEY')
 DEEPSEEK_BASE_URL = env('DEEPSEEK_BASE_URL')
@@ -259,6 +250,9 @@ PLAYWRIGHT_TIMEOUT_MS = env('PLAYWRIGHT_TIMEOUT_MS')
 
 # ---- 新闻模块 ----
 NEWS_RETENTION_DAYS = env('NEWS_RETENTION_DAYS')
+
+# ---- AI 分析（首页趋势解读快照）----
+AI_ANALYSIS_FRESH_MINUTES = env('AI_ANALYSIS_FRESH_MINUTES')
 
 # ---- 生产环境安全（DEBUG=False 时生效）----
 if not DEBUG:

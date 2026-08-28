@@ -10,6 +10,24 @@ from myapp.models import AiConversation
 from myapp.tests._ai_async import _sync_run, run_async
 
 
+def _drain(q):
+    chunks = []
+    while True:
+        item = q.get()
+        if item is None:
+            break
+        chunks.append(item)
+    return chunks
+
+
+def _events(chunks):
+    events = []
+    for c in chunks:
+        if c.startswith('data: '):
+            events.append(json.loads(c[len('data: '):].strip()))
+    return events
+
+
 class AiApiTest(TestCase):
     def setUp(self):
         self.u = User.objects.create_user(username='a', password='p')
@@ -126,22 +144,6 @@ class AiApprovalE2ETest(TransactionTestCase):
     def setUp(self):
         self.u = User.objects.create_user(username='approver', password='p')
 
-    def _drain(self, q):
-        chunks = []
-        while True:
-            item = q.get()
-            if item is None:
-                break
-            chunks.append(item)
-        return chunks
-
-    def _events(self, chunks):
-        events = []
-        for c in chunks:
-            if c.startswith('data: '):
-                events.append(json.loads(c[len('data: '):].strip()))
-        return events
-
     def test_approval_resume_runs_tool_once(self):
         from langchain_core.messages import AIMessage
         from langgraph.checkpoint.memory import MemorySaver
@@ -182,7 +184,7 @@ class AiApprovalE2ETest(TransactionTestCase):
             # 第 1 轮：confirm_write → approval_required，不发 done
             q = queue.Queue()
             run_async(streaming_mod._run_agent_turn(c.id, self.u.id, '帮我推送速报', 'fast', q))
-            turn1 = self._events(self._drain(q))
+            turn1 = _events(_drain(q))
             self.assertTrue(any(e.get('event') == 'approval_required' for e in turn1), turn1)
             self.assertFalse(any(e.get('event') == 'done' for e in turn1))
             approval_id = next(e.get('approval_id') for e in turn1 if e.get('event') == 'approval_required')
@@ -191,7 +193,75 @@ class AiApprovalE2ETest(TransactionTestCase):
             # 第 2 轮：批准后续跑 → done，且工具只执行一次
             q2 = queue.Queue()
             run_async(streaming_mod._resume_approval(c.id, self.u.id, approval_id, True, q2))
-            turn2 = self._events(self._drain(q2))
+            turn2 = _events(_drain(q2))
         self.assertTrue(any(e.get('event') == 'done' for e in turn2), turn2)
         push_mock.assert_called_once()
         self.assertEqual(AiApproval.objects.get(pk=approval_id).status, AiApproval.Status.APPROVED)
+
+
+@override_settings(AI_CONTEXT_SUMMARY_ENABLED=False)
+class AiNewConversationE2ETest(TransactionTestCase):
+    """新建会话 → 首条消息 → 读工具执行 → done：走真实 streaming(_run_agent_turn) + MemorySaver 图。
+
+    覆盖"新建会话"的完整生产路径（agent_node → 并行 tools_node → agent_node → 事件流），
+    验证读工具不弹审批、tool 事件发射、会话消息按序持久化。
+    """
+
+    def setUp(self):
+        self.u = User.objects.create_user(username='fresh', password='p')
+
+    def test_fresh_conversation_first_message_runs_read_tool(self):
+        from langchain_core.messages import AIMessage
+        from langgraph.checkpoint.memory import MemorySaver
+
+        import myapp.services.ai_agent.agent_graph as agent_graph_mod
+        import myapp.services.ai_agent.streaming as streaming_mod
+        from myapp.models import AiMessage
+        from myapp.services.ai_agent.agent_graph import build_agent_graph
+        from myapp.services.ai_agent.repo import create_conversation
+
+        c = create_conversation(self.u.id)  # 全新会话
+
+        class _ReadToolLLM:
+            def __init__(self):
+                self.calls = 0
+
+            def bind_tools(self, tools):
+                return self
+
+            async def ainvoke(self, messages):
+                self.calls += 1
+                if self.calls == 1:
+                    return AIMessage(content='', tool_calls=[
+                        {'name': 'query_hot_topics', 'args': {'platform': 'weibo'},
+                         'id': 'call_read', 'type': 'tool_call'}])
+                return AIMessage(content='微博最新热点是……')
+
+        llm = _ReadToolLLM()
+        graph = build_agent_graph(MemorySaver())
+
+        async def _fake_get_graph():
+            return graph
+
+        with patch.object(agent_graph_mod, 'get_fast_llm', return_value=llm), \
+             patch.object(agent_graph_mod, 'get_reason_llm', return_value=llm), \
+             patch.object(agent_graph_mod, '_run_sync', new=_sync_run), \
+             patch.object(streaming_mod, 'get_agent_graph', new=_fake_get_graph):
+            q = queue.Queue()
+            run_async(streaming_mod._run_agent_turn(c.id, self.u.id, '看看微博热点', 'fast', q))
+            events = _events(_drain(q))
+
+        # 读工具事件发射（含 tool_name），不弹审批
+        self.assertTrue(
+            any(e.get('event') == 'tool' and e.get('tool_name') == 'query_hot_topics' for e in events), events)
+        self.assertFalse(any(e.get('event') == 'approval_required' for e in events))
+        # done 事件携带用量
+        done = next(e for e in events if e.get('event') == 'done')
+        self.assertIn('usage', done)
+        # 会话消息按序持久化：user → assistant(带 tool_calls) → tool → assistant(答复)
+        roles = list(AiMessage.objects.filter(conversation_id=c.id).order_by('id')
+                     .values_list('role', flat=True))
+        self.assertEqual(roles[0], 'user')
+        self.assertEqual(roles[1], 'assistant')
+        self.assertEqual(roles[2], 'tool')
+        self.assertEqual(roles[3], 'assistant')

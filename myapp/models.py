@@ -1,5 +1,6 @@
 from django.contrib.auth.models import User
 from django.db import models
+from pgvector.django import HnswIndex, VectorField
 
 
 class Platform(models.Model):
@@ -65,11 +66,16 @@ class HotArticle(models.Model):
     ai_sentiment = models.CharField(max_length=10, blank=True, default='', verbose_name='情感倾向')
     ai_analyzed_at = models.DateTimeField(null=True, blank=True, verbose_name='AI分析时间')
     first_seen_at = models.DateTimeField(null=True, blank=True, verbose_name='首次上榜时间')
+    # 语义检索（pgvector）：embedding_model 记录生成模型，换模型（如升 bge-m3 1024 维）时重嵌
+    embedding = VectorField(dimensions=512, null=True, blank=True, verbose_name='语义向量')
+    embedding_model = models.CharField(max_length=64, blank=True, default='', verbose_name='嵌入模型')
 
     class Meta:
         ordering = ['-is_pinned', '-heat_score', '-created_at']
         indexes = [
             models.Index(fields=['platform', '-heat_score']),
+            HnswIndex(name='hotarticle_embedding_hnsw', fields=['embedding'],
+                      m=16, ef_construction=64, opclasses=['vector_cosine_ops']),
         ]
         verbose_name = '热点文章'
         verbose_name_plural = '热点文章'
@@ -106,6 +112,9 @@ class NewsItem(models.Model):
     first_seen_at = models.DateTimeField(null=True, blank=True, verbose_name='首次收录时间')
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='入库时间')
     updated_at = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    # 语义检索（pgvector）：embedding_model 记录生成模型，换模型时重嵌
+    embedding = VectorField(dimensions=512, null=True, blank=True, verbose_name='语义向量')
+    embedding_model = models.CharField(max_length=64, blank=True, default='', verbose_name='嵌入模型')
 
     class Meta:
         ordering = ['-ai_importance', '-heat_score', '-published_at']
@@ -113,6 +122,8 @@ class NewsItem(models.Model):
             models.Index(fields=['is_digest', '-ai_importance']),
             models.Index(fields=['-published_at']),
             models.Index(fields=['cluster_key']),
+            HnswIndex(name='newsitem_embedding_hnsw', fields=['embedding'],
+                      m=16, ef_construction=64, opclasses=['vector_cosine_ops']),
         ]
         verbose_name = '资讯'
         verbose_name_plural = '资讯'

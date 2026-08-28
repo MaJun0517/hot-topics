@@ -459,3 +459,19 @@ def ai_usage_summary(request):
         'input_tokens': totals['i'] or 0, 'output_tokens': totals['o'] or 0,
         'total_tokens': totals['t'] or 0, 'cache_read_tokens': totals['c'] or 0,
     }, 'cost': cost, 'by_day': by_day})
+
+
+@api_view(['GET'])
+def semantic_search_view(request):
+    """语义检索：/api/search/semantic/?q=&top_n=&source=all|hot|news。"""
+    from myapp.services.embeddings import model_available
+    from myapp.services.semantic import semantic_search
+    q = request.query_params.get('q') or request.query_params.get('query') or ''
+    try:
+        top_n = int(request.query_params.get('top_n', 10))
+    except (TypeError, ValueError):
+        top_n = 10
+    source = request.query_params.get('source', 'all')
+    result = semantic_search(q, top_n=top_n, source=source)
+    result['available'] = model_available()
+    return Response(result)

@@ -378,6 +378,12 @@ def run_news_funnel() -> dict:
     stats['created'] = created
     stats['updated'] = updated
     stats['digest'] = sum(1 for s in selected if s.get('is_digest'))
+    # 语义向量增量嵌入（best-effort，不阻塞采集；覆盖 fetch_news / run_refresh）
+    try:
+        from myapp.services.embeddings import embed_pending
+        stats['embeddings'] = embed_pending()
+    except Exception as e:  # noqa: BLE001
+        stats['embeddings'] = {'error': str(e)}
     return stats
 
 

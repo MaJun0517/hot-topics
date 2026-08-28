@@ -180,3 +180,16 @@ class RefreshDataRegressionTest(TestCase):
         self.assertEqual(result['fetch']['created'], 1)
         self.assertEqual(result['news']['created'], 2)
         self.assertEqual(result['analysis'], {'success': False, 'error': 'llm down'})
+
+    def test_refresh_embedding_hook_degrades_when_unavailable(self):
+        """语义向量增量嵌入 best-effort：模型不可用时不阻塞、不报错，embeddings 键为 None。"""
+        with (
+            patch('myapp.services.ingest.fetch_all', return_value={'created': 1}),
+            patch('myapp.services.news.run_news_funnel', return_value={'created': 2}),
+            patch('myapp.services.analysis.run_analysis', return_value={}),
+            patch('myapp.services.embeddings.model_available', return_value=False),
+        ):
+            result = ingest.run_refresh()
+        self.assertEqual(result['embeddings'], None)
+        self.assertEqual(result['fetch']['created'], 1)
+        self.assertEqual(result['news']['created'], 2)

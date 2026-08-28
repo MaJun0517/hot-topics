@@ -82,6 +82,10 @@ function dispatchEvent(data, handlers) {
     case 'approval_required':
       h.onApprovalRequired && h.onApprovalRequired(data)
       break
+    case 'step_end':
+      // 一步 LLM 文本已流式完毕：前端补全当前气泡，下一 token 开新气泡
+      h.onStepEnd && h.onStepEnd()
+      break
     case 'done':
       h.onDone && h.onDone(data)
       break

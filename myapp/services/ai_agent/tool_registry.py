@@ -50,7 +50,7 @@ def get_trend_overview(platform: str | None = None) -> dict:
 
 @tool
 def trigger_refresh() -> dict:
-    """一键刷新：采集 → AI 分析 → 飞书推送。"""
+    """一键刷新：采集 → 新闻漏斗 → AI 分析（不推送飞书，推送需单独工具）。"""
     return tools.trigger_refresh()
 
 
@@ -92,6 +92,12 @@ def export_report(format: str, platform: str | None = None, top_n: int = 50) -> 
     return _export_report(format=format, platform=platform, top_n=top_n)
 
 
+@tool
+def semantic_search(query: str, top_n: int = 10, source: str = 'all') -> dict:
+    """语义检索历史热点与资讯（按语义相关度，返回项带 distance，越小越相关），适合找相似选题、历史同类事件复盘。source=all/hot/news。"""
+    return tools.semantic_search(query=query, top_n=top_n, source=source)
+
+
 _TOOL_SPECS = {
     'query_hot_topics': 'read',
     'get_rising_topics': 'read',
@@ -106,12 +112,13 @@ _TOOL_SPECS = {
     'rss_read': 'read',                   # 调研：RSS/Atom 读取
     'generate_chart': 'read',             # 图表：ECharts 白名单校验
     'export_report': 'confirm_write',     # 写：导出 Excel 报告文件 → 需确认
+    'semantic_search': 'read',            # 语义检索：历史相似内容（只读）
 }
 
 TOOLS = [query_hot_topics, get_rising_topics, get_news_digest, query_news,
          get_collection_status, get_trend_overview,
          trigger_refresh, push_feishu, web_lookup, platform_search, rss_read, generate_chart,
-         export_report]
+         export_report, semantic_search]
 
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 
@@ -121,4 +128,5 @@ def get_tool(name: str):
 
 
 def get_tool_risk(name: str) -> str:
-    return _TOOL_SPECS.get(name, 'read')
+    # fail-closed：未登记的工具默认按写操作要求确认（新增写工具漏登记时不会静默执行）
+    return _TOOL_SPECS.get(name, 'confirm_write')

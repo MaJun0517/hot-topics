@@ -13,7 +13,7 @@ import sys
 import threading
 from datetime import datetime
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 
 from myapp.models import AiConversation
 from myapp.services.ai_agent.agent_graph import (
@@ -30,6 +30,11 @@ _cancel_flags: dict[int, bool] = {}
 
 def request_cancel(conversation_id: int) -> None:
     _cancel_flags[int(conversation_id)] = True
+
+
+def is_cancelled(conversation_id: int) -> bool:
+    """非消费式取消检查（供工具执行前门控）；消费仍由 astream 循环的 pop 负责。"""
+    return bool(_cancel_flags.get(int(conversation_id), False))
 
 
 def _sse(event: str, data: dict) -> str:
@@ -109,12 +114,23 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
         interrupted = None
         cancelled = False
         seen: set = set()
-        async for chunk in graph.astream(state, config=config, stream_mode='values'):
+        last_values = None
+        # token 级流式：messages 模式发逐 token 的 assistant_delta；values 模式保留
+        # 中断/工具事件/取消/用量逻辑，并标记每一步文本结束（step_end）。
+        async for mode, chunk in graph.astream(state, config=config, stream_mode=['messages', 'values']):
+            if mode == 'messages':
+                msg, _meta = chunk
+                # 仅 AIMessageChunk 是 LLM 文本 token；ToolMessage 等工具结果不作为流式文本
+                if isinstance(msg, AIMessageChunk) and isinstance(msg.content, str) and msg.content:
+                    q.put(_sse('assistant_delta', {'delta': msg.content, 'message_id': None}))
+                continue
+            last_values = chunk
             interrupted = chunk.get('__interrupt__') or interrupted
             msgs = chunk.get('messages') or []
             last = msgs[-1] if msgs else None
             if isinstance(last, AIMessage) and last.content:
-                q.put(_sse('assistant_delta', {'delta': last.content, 'message_id': None}))
+                # 该步 LLM 文本已全部 token 流式发出，标记步结束（前端补全当前气泡）
+                q.put(_sse('step_end', {}))
             for tool_detail in _collect_tool_events(chunk, seen):
                 q.put(_sse('tool', tool_detail))
             if _cancel_flags.pop(conversation_id, False):
@@ -127,8 +143,8 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
         elif cancelled:
             q.put(_sse('cancelled', {'message': '已停止生成'}))
         else:
-            q.put(_done_event(saved['id'], model, chunk))
-        usage = chunk.get('token_usage') or {}
+            q.put(_done_event(saved['id'], model, last_values))
+        usage = (last_values or {}).get('token_usage') or {}
         await _run_sync(create_token_usage, user_id=user_id, model=model,
                         conversation_id=conversation_id,
                         input_tokens=usage.get('input_tokens', 0),
@@ -162,12 +178,20 @@ async def _resume_approval(conversation_id: int, user_id: int, approval_id: int,
         interrupted = None
         cancelled = False
         seen: set = set()
-        async for chunk in graph.astream(cmd, config=config, stream_mode='values'):
+        last_values = None
+        async for mode, chunk in graph.astream(cmd, config=config, stream_mode=['messages', 'values']):
+            if mode == 'messages':
+                msg, _meta = chunk
+                # 仅 AIMessageChunk 是 LLM 文本 token；ToolMessage 等工具结果不作为流式文本
+                if isinstance(msg, AIMessageChunk) and isinstance(msg.content, str) and msg.content:
+                    q.put(_sse('assistant_delta', {'delta': msg.content, 'message_id': None}))
+                continue
+            last_values = chunk
             interrupted = chunk.get('__interrupt__') or interrupted
             msgs = chunk.get('messages') or []
             last = msgs[-1] if msgs else None
             if isinstance(last, AIMessage) and last.content:
-                q.put(_sse('assistant_delta', {'delta': last.content, 'message_id': None}))
+                q.put(_sse('step_end', {}))
             for tool_detail in _collect_tool_events(chunk, seen):
                 q.put(_sse('tool', tool_detail))
             if _cancel_flags.pop(conversation_id, False):
@@ -180,7 +204,7 @@ async def _resume_approval(conversation_id: int, user_id: int, approval_id: int,
             q.put(_sse('cancelled', {'message': '已停止生成'}))
         else:
             model = await _run_sync(_get_conversation_model, conversation_id)
-            q.put(_done_event(None, model, chunk))
+            q.put(_done_event(None, model, last_values))
     except Exception as exc:
         q.put(_sse('error', {'message': str(exc)}))
     finally:

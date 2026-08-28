@@ -19,7 +19,8 @@
 | ⚡ **并发抓取** | `ThreadPoolExecutor` 源级并行抓取，upsert + 下榜删除 + 热度快照（HeatSnapshot） |
 | 🏠 **聚合首页** | 总览：数据统计卡 + 各平台热榜 2×2 + 新闻资讯来源卡片；点平台卡片/侧栏平台项**弹出详细热榜窗口**（Top100，多开可拖动）、点新闻来源卡片**弹出新闻弹窗**（Top50） |
 | 🗞 **新闻模块** | `news.py` 漏斗（硬过滤→去重→借热度→聚类→AI精筛）产出官方权威新闻（央视/凤凰/联合早报/财新），首页按来源分卡片、点击弹窗看全量 |
-| 🤖 **AI 工作台** | LangGraph 智能体（DeepSeek fast/reason）+ 工具注册表 + **类 Claude 写操作审批** + **停止生成** + SSE 流式聊天 + 打字机效果 + 节点式消息；工具结果结构化展示；**上下文窗口占用 / 缓存命中率 / 累计费用**统计 |
+| 🤖 **AI 工作台** | LangGraph 智能体（DeepSeek fast/reason）+ 工具注册表 + **类 Claude 写操作审批** + **停止生成** + **token 级流式**（逐 token SSE）+ 节点式消息；工具结果结构化展示；**上下文窗口占用 / 缓存命中率 / 累计费用**统计 |
+| 🧠 **语义检索（pgvector）** | bge-small-zh 本地向量 + HNSW 索引；AI 工作台 `semantic_search` 工具 + `/api/search/semantic/` + 首页「选题相似推荐」；采集增量自动嵌入（三入口覆盖） |
 | 🏗️ **App Shell UI** | 可收起侧栏（含平台分类）+ 设置弹窗（系统设置/账号管理）+ **深色模式**（令牌层覆盖，localStorage 持久化） |
 | 🔓 **匿名可用** | 全站无需登录即可使用（AI 工作台会话归属 guest 作用域）；登录可选，用于个人会话持久化 |
 | 🔄 **一键采集** | 侧栏一键采集触发后端并发拉取 + 新闻漏斗 + **AI 分析自动跟跑**（进程内编排；飞书推送手动） |
@@ -57,6 +58,7 @@ python manage.py fetch_hot                          # 抓取热榜（微博/百�
 python manage.py fetch_news                         # 新闻漏斗（官方源 → NewsItem + 每日要闻）
 python manage.py news_digest                        # 重跑要闻精筛（不重采）
 python manage.py login_session <slug>               # Playwright 登录会话（抖音/知乎类需登录的源）
+python manage.py embed_content                      # 语义向量回填/增量（需先装 pgvector 扩展）
 ```
 
 ---
@@ -67,7 +69,7 @@ python manage.py login_session <slug>               # Playwright 登录会话（
 |------|------|
 | `/` | 总览：统计卡 + 各平台热榜 2×2 + 新闻资讯来源卡片；点平台卡片/侧栏平台项弹**平台热榜窗口**（Top100，多开可拖动）、点新闻来源卡片弹**新闻弹窗**（Top50，点击条目进详情页） |
 | `/news/:id` | 新闻详情：官方源正文（HTML 排版） |
-| `/ai` | AI 工作台：悬浮对话卡（SSE 流式 + 工具/审批/图表/报告卡 + 打字机 + 停止生成；详情栏含上下文窗口/缓存命中率/费用；会话栏与统计栏均可折叠） |
+| `/ai` | AI 工作台：悬浮对话卡（token 级流式 + 工具/审批/图表/报告卡 + 停止生成；详情栏含上下文窗口/缓存命中率/费用；会话栏固定不可收起） |
 | `/collection` | 采集状态：源健康列表 |
 
 ---
@@ -82,7 +84,8 @@ Django 6 / DRF / PostgreSQL 18
  │            → Source 配置驱动 → save_items(upsert) / news.run_news_funnel
  ├─ 编排层   services/ingest.py（进程内，无 subprocess 重入）
  ├─ 新闻     services/news.py（采集漏斗 + 每日要闻）
- └─ AI 工作台 services/ai_agent/（LangGraph 图 + 工具注册表 + SSE 流式 + 审批 + 用量）
+ ├─ AI 工作台 services/ai_agent/（LangGraph 图 + 工具注册表 + SSE 流式 + 审批 + 用量）
+ └─ 语义检索 services/embeddings.py + semantic.py（pgvector + bge-small-zh 本地向量）
 ```
 
 ## 📚 文档索引
@@ -96,7 +99,7 @@ Django 6 / DRF / PostgreSQL 18
 ## 🧪 测试
 
 ```bash
-python manage.py test myapp.tests      # 189 个测试，全部通过
+python manage.py test myapp.tests      # 225 个测试，全部通过
 ```
 
 ---

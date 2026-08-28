@@ -1,0 +1,9 @@
+# 可选：语义检索 embedding（pgvector 向量）
+# 未安装时功能优雅降级（model_available()=False，工具/端点返回 error，采集流程不受影响）。
+# 安装后需先给 PostgreSQL 装上 pgvector 扩展（见 CLAUDE.md 或 docs），再 manage.py migrate + embed_content 回填。
+# 模型下载：国内直连 HuggingFace 被墙，用 modelscope 下载 BAAI/bge-small-zh-v1.5 到本地缓存
+#   python -c "from modelscope import snapshot_download; print(snapshot_download('BAAI/bge-small-zh-v1.5'))"
+# embeddings._get_model 命中本地缓存即离线加载（HF_HUB_OFFLINE=1），不联网。
+sentence-transformers>=3.0
+torch>=2.2
+modelscope>=1.15

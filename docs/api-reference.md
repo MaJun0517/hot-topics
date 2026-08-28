@@ -10,7 +10,8 @@
 | /api/trends/ | GET | 无 | AI 趋势概览（关键词云+情感分布+LLM摘要+Top5文章） |
 | /api/trends/?platform=weibo | GET | 无 | 单平台趋势概览 |
 | /api/collection-status/ | GET | 无 | 采集状态（源健康 + 上升话题，返回 {sources, rising_topics}） |
-| /api/refresh/ | POST | 无 | 一键刷新（ingest.run_refresh()：抓取热榜 + 新闻漏斗 + **AI 分析自动跟跑**，进程内；返回 `{success, message, detail, fetch, news, analysis}`） |
+| /api/refresh/ | POST | 无 | 一键刷新（ingest.run_refresh()：抓取热榜 + 新闻漏斗 + **AI 分析自动跟跑** + 语义向量增量嵌入，进程内；返回 `{success, message, detail, fetch, news, analysis, embeddings}`） |
+| /api/search/semantic/ | GET | 无 | 语义检索（`?q=&top_n=&source=all\|hot\|news`；需 pgvector 扩展 + sentence-transformers，返回 `{available, count, items:[{id,kind,title,url,platform,heat,summary,distance}], last_collected_at, error?}`） |
 | /api/ai-analysis/ | GET | 无 | AI 分析快照 + 新鲜度（`{exists, is_fresh, stale, generated_at, fresh_window_minutes, data}`；GET 不触发计算） |
 | /api/ai-analysis/run/ | POST | 无 | 手动触发 AI 分析（幂等覆盖最新快照；DeepSeek 未配置时趋势解读走规则兜底） |
 | /api/auth/register/ | POST | 无 | 注册 |

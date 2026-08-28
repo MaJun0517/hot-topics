@@ -1,5 +1,5 @@
 <template>
-  <div class="workbench-frame" :class="{ 'details-closed': !detailsOpen, 'sidebar-collapsed': sidebarCollapsed }">
+  <div class="workbench-frame" :class="{ 'details-closed': !detailsOpen }">
     <!-- 会话侧栏 -->
     <div class="wb-sidebar">
       <ConversationSidebar
@@ -16,12 +16,9 @@
     <!-- 对话区：无落地页，始终显示聊天区（无会话时为空态 + 输入框，发送自动建会话） -->
     <div class="chat-main" :class="{ 'is-empty': !messages.length }">
       <div class="chat-header">
-        <button class="panel-toggle" :title="sidebarCollapsed ? '展开会话栏' : '收起会话栏'" @click="sidebarCollapsed = !sidebarCollapsed">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
-        </button>
         <span class="htitle" :title="currentConv?.title || '新对话'">{{ currentConv?.title || '新对话' }}</span>
         <button class="details-toggle" @click="detailsOpen = !detailsOpen">
-          {{ detailsOpen ? '收起详情' : '📊 用量' }}
+          {{ detailsOpen ? '收起详情' : '详情' }}
         </button>
       </div>
       <div v-if="errorMsg" class="error-banner">⚠ {{ errorMsg }}</div>
@@ -88,7 +85,6 @@ const usage = ref(null)
 const context = ref(null) // 当前会话的上下文窗口用量
 const model = ref('fast')
 const detailsOpen = ref(false)
-const sidebarCollapsed = ref(false) // 左侧会话栏折叠
 const events = ref([]) // 编排事件日志
 let abortController = null // 当前 SSE 请求的 AbortController（停止生成用）
 
@@ -252,10 +248,19 @@ function markAssistantDone() {
 function makeHandlers() {
   return {
     onDelta(delta) {
-      markAssistantDone() // 新一步到来，上一段停止打字机
+      // token 级流式：追加到当前流式气泡；无则新建（新一步开始）
+      if (!delta) return
+      const last = messages.value[messages.value.length - 1]
+      if (last && last.type === 'assistant' && last.streaming) {
+        last.content += delta
+      } else {
+        messages.value.push({ type: 'assistant', content: delta, streaming: true, key: nodeKey() })
+      }
+    },
+    onStepEnd() {
       stepsInTurn += 1
-      messages.value.push({ type: 'assistant', content: delta, streaming: true, key: nodeKey() })
-      logEvent('assistant_delta', `第 ${stepsInTurn} 步`, false)
+      markAssistantDone() // 当前气泡补全，下一 token 开新气泡
+      logEvent('assistant_step', `第 ${stepsInTurn} 步`, false)
     },
     onTool(data) {
       if (data.tool_name) {
@@ -405,13 +410,6 @@ onMounted(() => {
 .workbench-frame.details-closed {
   grid-template-columns: 260px minmax(0, 1fr) 0px;
 }
-.workbench-frame.sidebar-collapsed {
-  /* 折叠但留一点信息：窄栏显示会话标题截断（不全部收起） */
-  grid-template-columns: 120px minmax(0, 1fr) 320px;
-}
-.workbench-frame.sidebar-collapsed.details-closed {
-  grid-template-columns: 120px minmax(0, 1fr) 0px;
-}
 .wb-sidebar {
   min-width: 0;
   overflow: hidden;
@@ -513,21 +511,6 @@ onMounted(() => {
 }
 .model-chip {
   flex: none;
-}
-.panel-toggle {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  color: var(--text-muted);
-  transition: all 0.15s;
-}
-.panel-toggle:hover {
-  color: var(--text-primary);
-  background: var(--bg-node-hover);
 }
 .details-toggle {
   margin-left: auto;

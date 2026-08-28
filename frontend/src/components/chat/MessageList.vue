@@ -7,7 +7,6 @@
         :msg="m"
         @resolve-approval="(approval, approve) => $emit('resolve-approval', approval, approve)"
         @regenerate="$emit('regenerate')"
-        @tick="scrollToBottom"
       />
       <div v-if="!atBottom" class="to-bottom-wrap">
         <button class="to-bottom" title="回到底部" @click="toBottom">

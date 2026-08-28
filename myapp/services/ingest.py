@@ -129,6 +129,12 @@ def fetch_all(source_slug: str | None = None) -> dict:
                 'created': created, 'updated': updated, 'count': len(items),
             }
             source.save(update_fields=['last_collected_at', 'last_result'])
+    # 语义向量增量嵌入（best-effort，主线程执行不阻塞采集；覆盖 fetch_hot / run_refresh）
+    try:
+        from myapp.services.embeddings import embed_pending
+        result['embeddings'] = embed_pending()
+    except Exception as e:  # noqa: BLE001
+        result['embeddings'] = {'error': str(e)}
     return result
 
 
@@ -161,10 +167,21 @@ def run_refresh() -> dict:
     except Exception as e:
         analysis_result = {'success': False, 'error': str(e)}
 
+    # 语义向量增量嵌入已下沉到 fetch_all / run_news_funnel（覆盖 run_refresh / fetch_hot / fetch_news）；
+    # 这里聚合两个子结果，保持 /api/refresh/ 返回结构兼容
+    embeds = [r.get('embeddings') for r in (fetch_result, news_result) if r.get('embeddings')]
+    if embeds:
+        embed_result = {'embedded': sum(e.get('embedded', 0) for e in embeds)}
+        if any('error' in e for e in embeds):
+            embed_result['error'] = '部分嵌入失败'
+    else:
+        embed_result = None
+
     return {
         'fetch': fetch_result,
         'news': news_result,
         'analysis': analysis_result,
+        'embeddings': embed_result,
     }
 
 

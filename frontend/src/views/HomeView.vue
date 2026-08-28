@@ -4,9 +4,33 @@
     <StatsStrip :stats="stats" />
 
     <div class="home-layout">
-      <!-- 左栏：AI 分析 -->
+      <!-- 左栏：AI 分析 + 选题相似推荐 -->
       <div class="side-col">
         <AiTrendCard :analysis="analysis" :loading="analysisBusy" :last-collected="stats.lastCollected" @refresh="handleRunAnalysis" />
+        <section class="home-section topic-card">
+          <div class="section-head">
+            <h3 class="section-title"><Lightbulb :size="18" class="sec-icon" />选题相似推荐</h3>
+          </div>
+          <div class="topic-search">
+            <input v-model="topicQuery" type="search" placeholder="输入选题方向，找历史相似热点…" @keydown.enter="runTopicSearch" />
+            <button :disabled="topicBusy || !topicQuery.trim()" @click="runTopicSearch">{{ topicBusy ? '检索中…' : '找相似' }}</button>
+          </div>
+          <div v-if="topicError" class="topic-error">{{ topicError }}</div>
+          <ol v-else-if="topicResults.length" class="topic-list">
+            <li v-for="(it, i) in topicResults" :key="it.id" class="topic-row">
+              <span class="topic-rank">{{ i + 1 }}</span>
+              <span class="topic-main">
+                <a :href="it.url" target="_blank" rel="noopener" class="topic-title" :title="it.title">{{ it.title }}</a>
+                <span class="topic-meta">
+                  <span>{{ it.kind === 'news' ? '资讯' : '热点' }} · {{ it.platform }}</span>
+                  <span v-if="it.heat != null">热度 {{ fmtHeat(it.heat) }}</span>
+                  <span class="topic-dist">相似 {{ it.distance != null ? Number(it.distance).toFixed(2) : '—' }}</span>
+                </span>
+              </span>
+            </li>
+          </ol>
+          <div v-else-if="topicSearched && !topicBusy" class="topic-empty">未找到相似内容</div>
+        </section>
       </div>
 
       <!-- 右栏：聚合内容 -->
@@ -81,9 +105,9 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Flame, Newspaper } from 'lucide-vue-next'
+import { Flame, Lightbulb, Newspaper } from 'lucide-vue-next'
 import api from '../api'
-import { getPlatforms, getArticles, getNewsSources, getNews, getAiAnalysis, runAiAnalysis } from '../api'
+import { getPlatforms, getArticles, getNewsSources, getNews, getAiAnalysis, runAiAnalysis, semanticSearch } from '../api'
 import { getHomeCache, setHomeCache } from '../utils/homeCache'
 import { refreshTick } from '../utils/refreshBus'
 import { platformIcon } from '../utils/platformIcons'
@@ -106,6 +130,32 @@ const analysis = ref(null)
 const analysisBusy = ref(false)
 const addedToday = ref(0)
 const peakHeat = ref(0)
+
+// 选题相似推荐（语义检索）
+const topicQuery = ref('')
+const topicResults = ref([])
+const topicBusy = ref(false)
+const topicError = ref('')
+const topicSearched = ref(false)
+
+async function runTopicSearch() {
+  const q = topicQuery.value.trim()
+  if (!q || topicBusy.value) return
+  topicBusy.value = true
+  topicError.value = ''
+  topicSearched.value = true
+  try {
+    const r = await semanticSearch(q, 5, 'all')
+    if (!r.available) { topicError.value = r.error || '语义检索未启用'; topicResults.value = []; return }
+    if (r.error) { topicError.value = r.error; topicResults.value = []; return }
+    topicResults.value = r.items || []
+  } catch (e) {
+    topicError.value = '检索失败：' + (e.message || e)
+    topicResults.value = []
+  } finally {
+    topicBusy.value = false
+  }
+}
 
 // 缓存命中：setup 期同步初始化，首帧即内容（不闪骨架/空态）
 const cached = getHomeCache()
@@ -611,5 +661,108 @@ onMounted(async () => {
 .sk-card-row {
   height: 12px;
   width: 100%;
+}
+.topic-card {
+  margin-top: 14px;
+}
+.topic-search {
+  display: flex;
+  gap: 8px;
+}
+.topic-search input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-node);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+.topic-search input:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.15);
+}
+.topic-search button {
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: none;
+  background: var(--color-accent);
+  color: #fff;
+  font-size: 12.5px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.topic-search button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.topic-error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.topic-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.topic-row {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-color);
+  align-items: baseline;
+}
+.topic-row:last-child {
+  border-bottom: none;
+}
+.topic-rank {
+  flex: none;
+  width: 18px;
+  text-align: right;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.topic-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.topic-title {
+  color: var(--text-primary);
+  font-size: 12.5px;
+  text-decoration: none;
+  word-break: break-all;
+  line-height: 1.5;
+}
+.topic-title:hover {
+  color: var(--color-accent);
+}
+.topic-meta {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.topic-dist {
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+.topic-empty {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 </style>

@@ -61,11 +61,18 @@ env = environ.Env(
     AI_DAILY_REQUEST_LIMIT=(int, 200),
     AI_DAILY_TOKEN_LIMIT=(int, 1000000),
     AI_TOOL_RESULT_MAX_CHARS=(int, 6000),
+    AI_TOOL_TIMEOUT_SECONDS=(int, 60),
     # 成本估算（元/百万 tokens，含缓存命中价；未列模型用 DEEPSEEK_* 兜底价）
     AI_MODEL_COST_JSON=(dict, {
         'deepseek-v4-flash': {'input_per_m': 1.5, 'output_per_m': 4.5, 'cache_read_per_m': 0.05},
         'deepseek-v4-pro': {'input_per_m': 4.5, 'output_per_m': 13.5, 'cache_read_per_m': 0.15},
     }),
+    # 语义检索（pgvector + sentence-transformers）
+    EMBEDDING_MODEL=(str, 'BAAI/bge-small-zh-v1.5'),
+    EMBEDDING_DIMENSIONS=(int, 512),
+    EMBEDDINGS_ENABLED=(bool, True),
+    EMBED_BATCH_SIZE=(int, 32),
+    EMBED_BACKFILL_CAP=(int, 200),
 )
 
 environ.Env.read_env(BASE_DIR / '.env')
@@ -84,6 +91,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.postgres',  # pgvector HnswIndex 系统检查依赖
     'rest_framework',
     'rest_framework.authtoken',
     'corsheaders',
@@ -215,7 +223,15 @@ AI_MAX_MESSAGES_PER_CONVERSATION = env('AI_MAX_MESSAGES_PER_CONVERSATION')
 AI_DAILY_REQUEST_LIMIT = env('AI_DAILY_REQUEST_LIMIT')
 AI_DAILY_TOKEN_LIMIT = env('AI_DAILY_TOKEN_LIMIT')
 AI_TOOL_RESULT_MAX_CHARS = env('AI_TOOL_RESULT_MAX_CHARS')
+AI_TOOL_TIMEOUT_SECONDS = env('AI_TOOL_TIMEOUT_SECONDS')
 AI_MODEL_COST_JSON = env('AI_MODEL_COST_JSON')
+
+# ---- 语义检索（pgvector + sentence-transformers）----
+EMBEDDING_MODEL = env('EMBEDDING_MODEL')
+EMBEDDING_DIMENSIONS = env('EMBEDDING_DIMENSIONS')
+EMBEDDINGS_ENABLED = env('EMBEDDINGS_ENABLED')
+EMBED_BATCH_SIZE = env('EMBED_BATCH_SIZE')
+EMBED_BACKFILL_CAP = env('EMBED_BACKFILL_CAP')
 
 # ---- 飞书推送 ----
 FEISHU_USER_ID = env('FEISHU_USER_ID')

@@ -86,4 +86,10 @@ export function runAiAnalysis() {
   return api.post('/ai-analysis/run/', null, { timeout: 120000 }).then(r => r.data)
 }
 
+// --------- 语义检索（pgvector）---------
+
+export function semanticSearch(query, top_n = 8, source = 'all') {
+  return api.get('/search/semantic/', { params: { q: query, top_n, source } }).then(r => r.data)
+}
+
 export default api

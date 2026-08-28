@@ -25,6 +25,7 @@ from myapp.views import (
     ai_approval_resolve,
     ai_report_download,
     ai_usage_summary,
+    semantic_search_view,
 )
 
 router = DefaultRouter()
@@ -56,5 +57,6 @@ urlpatterns = [
     path('ai/approvals/<int:approval_id>/resolve/', ai_approval_resolve, name='ai-approval-resolve'),
     path('ai/reports/download/<str:filename>/', ai_report_download, name='ai-report-download'),
     path('ai/usage/summary/', ai_usage_summary, name='ai-usage-summary'),
+    path('search/semantic/', semantic_search_view, name='search-semantic'),
     path('', include(router.urls)),
 ]

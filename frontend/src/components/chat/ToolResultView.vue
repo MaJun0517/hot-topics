@@ -102,6 +102,25 @@
       </div>
     </template>
 
+    <!-- 语义检索：历史相似内容（带相似度分数） -->
+    <template v-else-if="kind === 'semantic'">
+      <div class="tr-list">
+        <div v-for="(it, i) in items" :key="it.id ?? i" class="tr-item">
+          <span class="news-idx">{{ i + 1 }}</span>
+          <span class="news-main">
+            <a v-if="it.url" class="news-title" :href="it.url" target="_blank" rel="noopener" :title="it.title">{{ it.title }}</a>
+            <span v-else class="news-title" :title="it.title">{{ it.title }}</span>
+            <span class="news-meta">
+              <span class="sem-kind">{{ it.kind === 'news' ? '资讯' : '热点' }}</span>
+              <span class="news-src">{{ it.platform || '—' }}</span>
+              <span v-if="it.heat != null" class="news-imp">热度 {{ fmtHeat(it.heat) }}</span>
+              <span class="sem-dist">相似 {{ it.distance != null ? Number(it.distance).toFixed(2) : '—' }}</span>
+            </span>
+          </span>
+        </div>
+      </div>
+    </template>
+
     <!-- 兜底：折叠 JSON -->
     <div v-else class="tr-json-wrap">
       <button class="json-toggle" @click="jsonOpen = !jsonOpen">
@@ -163,6 +182,7 @@ const kind = computed(() => {
   if (n === 'get_trend_overview') return 'trend'
   if (n === 'web_lookup') return 'text'
   if (n === 'rss_read' || n === 'platform_search') return 'links'
+  if (n === 'semantic_search') return 'semantic'
   return 'json'
 })
 
@@ -322,6 +342,13 @@ function statusDot(s) {
 }
 .news-imp {
   color: var(--color-accent);
+}
+.sem-kind {
+  color: var(--text-secondary);
+}
+.sem-dist {
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
 }
 .src-list {
   display: flex;

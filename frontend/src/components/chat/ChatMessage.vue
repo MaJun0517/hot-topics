@@ -9,7 +9,16 @@
 
     <template v-else-if="msg.type === 'assistant'">
       <div class="assistant-node">
-        <div v-if="msg.content" class="md" v-html="rendered"></div>
+        <TypewriterText
+          v-if="msg.content"
+          :text="msg.content"
+          :animate="!!msg.streaming"
+          @tick="$emit('tick')"
+        >
+          <template #default="{ visible }">
+            <div class="md" v-html="renderMd(visible)"></div>
+          </template>
+        </TypewriterText>
         <div v-else class="typing">…</div>
       </div>
     </template>
@@ -34,8 +43,8 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
 import { marked } from 'marked'
+import TypewriterText from './TypewriterText.vue'
 import ToolResultCard from './ToolResultCard.vue'
 import ChartCard from './ChartCard.vue'
 import ReportCard from './ReportCard.vue'
@@ -48,15 +57,15 @@ const props = defineProps({
   msg: { type: Object, required: true },
 })
 
-defineEmits(['resolve-approval', 'regenerate'])
+defineEmits(['resolve-approval', 'regenerate', 'tick'])
 
-const rendered = computed(() => {
+function renderMd(text) {
   try {
-    return marked.parse(props.msg.content || '')
+    return marked.parse(text || '')
   } catch (_) {
-    return props.msg.content || ''
+    return text || ''
   }
-})
+}
 </script>
 
 <style scoped>

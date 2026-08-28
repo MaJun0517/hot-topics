@@ -18,17 +18,36 @@
         v-for="c in filtered"
         :key="c.id"
         class="conv-item"
-        :class="{ active: c.id === currentId }"
-        @click="$emit('select', c)"
+        :class="{ active: c.id === currentId && editingId !== c.id, editing: editingId === c.id, confirming: confirmingId === c.id }"
+        @click="onItemClick(c)"
         @dblclick="startRename(c)"
       >
-        <span class="conv-main">
+        <!-- 内联重命名 -->
+        <input
+          v-if="editingId === c.id"
+          ref="renameInput"
+          v-model="editText"
+          class="rename-input"
+          placeholder="会话标题"
+          @click.stop
+          @keydown.enter.prevent="commitRename(c)"
+          @keydown.esc="cancelRename"
+          @blur="commitRename(c)"
+        />
+        <span v-else class="conv-main">
           <span class="conv-title">{{ c.title }}</span>
           <span class="conv-time">{{ relativeTime(c.updated_at) }}</span>
         </span>
-        <span class="conv-ops">
+
+        <!-- 内联删除确认 -->
+        <span v-if="confirmingId === c.id" class="conv-ops confirm-ops" @keydown.esc.stop="cancelDelete">
+          <span class="confirm-label">确认删除？</span>
+          <button class="op confirm-yes" title="确认删除" @click.stop="confirmDelete(c)">✓</button>
+          <button class="op op-danger" title="取消" @click.stop="cancelDelete">✕</button>
+        </span>
+        <span v-else-if="editingId !== c.id" class="conv-ops">
           <button class="op" title="重命名" @click.stop="startRename(c)">✏️</button>
-          <button class="op op-danger" title="删除" @click.stop="handleDelete(c)">🗑</button>
+          <button class="op op-danger" title="删除" @click.stop="startDelete(c)">🗑</button>
         </span>
       </div>
       <div v-if="filtered.length === 0 && !loading" class="conv-empty">
@@ -39,7 +58,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 
 const props = defineProps({
   conversations: { type: Array, default: () => [] },
@@ -51,6 +70,10 @@ const emit = defineEmits(['select', 'create', 'rename', 'delete'])
 
 const creating = ref(false)
 const query = ref('')
+const editingId = ref(null)
+const confirmingId = ref(null)
+const editText = ref('')
+const renameInput = ref(null)
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -80,13 +103,48 @@ async function handleCreate() {
   }
 }
 
+// --------- 内联重命名（替代原生 prompt） ---------
+
 function startRename(c) {
-  const title = prompt('重命名会话：', c.title)
-  if (title && title.trim()) emit('rename', c, title.trim())
+  editingId.value = c.id
+  confirmingId.value = null
+  editText.value = c.title
+  nextTick(() => {
+    renameInput.value?.focus()
+    renameInput.value?.select()
+  })
 }
 
-function handleDelete(c) {
-  if (confirm(`删除会话「${c.title}」？此操作不可恢复。`)) emit('delete', c)
+function commitRename(c) {
+  if (editingId.value !== c.id) return
+  const t = editText.value.trim()
+  editingId.value = null
+  if (t && t !== c.title) emit('rename', c, t)
+}
+
+function cancelRename() {
+  editingId.value = null
+}
+
+// --------- 内联删除确认（替代原生 confirm） ---------
+
+function startDelete(c) {
+  confirmingId.value = c.id
+  editingId.value = null
+}
+
+function cancelDelete() {
+  confirmingId.value = null
+}
+
+function confirmDelete(c) {
+  confirmingId.value = null
+  emit('delete', c)
+}
+
+function onItemClick(c) {
+  if (editingId.value === c.id || confirmingId.value === c.id) return
+  emit('select', c)
 }
 </script>
 
@@ -95,7 +153,6 @@ function handleDelete(c) {
   width: 100%;
   height: 100%;
   background: var(--bg-sidebar);
-  border-right: 1px solid var(--border-node);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -190,6 +247,21 @@ function handleDelete(c) {
   background: var(--bg-node-hover);
   box-shadow: inset 2px 0 0 var(--color-accent);
 }
+.conv-item.confirming {
+  background: var(--color-error-bg);
+}
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  outline: none;
+}
 .conv-title {
   font-size: 13px;
   font-weight: 500;
@@ -207,9 +279,21 @@ function handleDelete(c) {
   gap: 2px;
   opacity: 0;
   transition: opacity 0.15s;
+  align-items: center;
+  flex: none;
 }
-.conv-item:hover .conv-ops {
+.conv-item:hover .conv-ops,
+.conv-item.confirming .conv-ops {
   opacity: 1;
+}
+.confirm-ops {
+  gap: 3px;
+}
+.confirm-label {
+  font-size: 11px;
+  color: var(--color-error);
+  white-space: nowrap;
+  margin-right: 2px;
 }
 .op {
   border: none;
@@ -224,6 +308,10 @@ function handleDelete(c) {
 }
 .op-danger:hover {
   background: var(--color-error-bg);
+}
+.confirm-yes {
+  color: var(--color-success);
+  font-weight: 700;
 }
 .conv-empty {
   font-size: 12px;

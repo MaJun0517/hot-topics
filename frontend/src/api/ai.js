@@ -31,6 +31,10 @@ export function getPendingApproval(id) {
   return api.get(`/ai/conversations/${id}/pending-approval/`).then(r => r.data)
 }
 
+export function getContext(id) {
+  return api.get(`/ai/conversations/${id}/context/`).then(r => r.data)
+}
+
 export function getUsageSummary(days = 30) {
   return api.get('/ai/usage/summary/', { params: { days } }).then(r => r.data)
 }
@@ -105,8 +109,15 @@ async function consumeSSE(resp, handlers) {
     const decoder = new TextDecoder('utf-8')
     let buf = ''
     for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
+      let value
+      try {
+        const r = await reader.read()
+        if (r.done) break
+        value = r.value
+      } catch (e) {
+        if (e?.name === 'AbortError') break // 用户点了停止生成
+        throw e
+      }
       buf += decoder.decode(value, { stream: true })
       let idx
       while ((idx = buf.indexOf('\n\n')) >= 0) {
@@ -128,20 +139,44 @@ async function consumeSSE(resp, handlers) {
   }
 }
 
-export async function streamChat(conversationId, message, model, handlers) {
-  const resp = await fetch(`/api/ai/conversations/${conversationId}/stream/`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify({ message, model }),
-  })
+export async function streamChat(conversationId, message, model, handlers, opts = {}) {
+  let resp
+  try {
+    resp = await fetch(`/api/ai/conversations/${conversationId}/stream/`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ message, model }),
+      signal: opts.signal,
+    })
+  } catch (e) {
+    if (e?.name === 'AbortError') {
+      handlers?.onClose && handlers.onClose() // 停止生成时也要复位 streaming
+      return
+    }
+    throw e
+  }
   return consumeSSE(resp, handlers)
 }
 
-export async function streamApprovalResolve(approvalId, approve, handlers) {
-  const resp = await fetch(`/api/ai/approvals/${approvalId}/resolve/`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify({ approve }),
-  })
+export function cancelConversation(id) {
+  return api.post(`/ai/conversations/${id}/cancel/`)
+}
+
+export async function streamApprovalResolve(approvalId, approve, handlers, opts = {}) {
+  let resp
+  try {
+    resp = await fetch(`/api/ai/approvals/${approvalId}/resolve/`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ approve }),
+      signal: opts.signal,
+    })
+  } catch (e) {
+    if (e?.name === 'AbortError') {
+      handlers?.onClose && handlers.onClose()
+      return
+    }
+    throw e
+  }
   return consumeSSE(resp, handlers)
 }

@@ -15,16 +15,17 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 - **端口**：前端 **5175**（不是 5173，与其它项目冲突）、后端 8000
 - **数据库**：PostgreSQL 18，独立库/账号 `hot_topics`，`DATABASE_URL` 在 `.env`（未入库）
 - **配置**：一律走 `.env`（SECRET_KEY / DATABASE_URL / DEEPSEEK_* / FEISHU_USER_ID / CORS_ORIGINS），源码无硬编码凭据
-- **采集**：`myapp/services/collectors/` 后端池（public_api / crawl4ai / firecrawl / agent_reach / anysearch / **rsshub** / **playwright**）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入。限速（`COLLECT_MIN_INTERVAL_SECONDS` 每后端限速）与并发（`COLLECT_MAX_WORKERS`）均已接线
+- **采集**：`myapp/services/collectors/` 后端池（public_api / crawl4ai / agent_reach / anysearch / **rsshub** / **playwright**）+ `Source` 模型 + `run_source` 按后端链路由，统一返回 `CollectedItem`；加源零侵入。限速（`COLLECT_MIN_INTERVAL_SECONDS` 每后端限速）与并发（`COLLECT_MAX_WORKERS`）均已接线
 - **双模块**：平台按 `Platform.category`（hot/news）分流——**热榜模块**（微博/百度/抖音/B站）写 `HotArticle`；**新闻模块**（news 分类源）写独立 `NewsItem` 表 + 资讯流（`myapp/services/news.py` 漏斗：硬过滤→去重→借热度→聚类→AI精筛，LLM 只打候选集 cap 40；`is_digest` 标记每日要闻；新闻只保留**官方权威**，科技板块已移除——与抖音热榜覆盖重叠）
 - **当前可用源**（seed_sources 默认）：
   - HOT：微博/B站 → `public_api`；百度 → `crawl4ai`→`anysearch`；抖音 → `playwright`(intercept 截热榜 XHR，实测 51 条，**采集时勿挂代理/梯子**，字段已适配 `word_list`；置顶项 `word_type=14` 无热度，标记 `is_pinned` 置顶展示)→`crawl4ai`(渲染兜底，wait_for=8000 等 XHR 进 DOM，markdown 结构已适配；firecrawl 已从热榜链移除——2026-08 欠费)（弱源知乎/头条/油管及无源平台已移除）
   - NEWS：**官方权威**（央视/凤凰/联合早报/财新，rsshub 路由实测可用；科技/AI企业/GitHub 板块已整体移除）
 - **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all` + 新闻漏斗），**无 subprocess 重入 Django**；**AI 分析与采集同链路**（`run_refresh()` 采集→新闻漏斗→自动 `run_analysis()`+`save_snapshot()`，LLM 失败降级不阻塞）+ 首页手动「重新分析」（`AI_ANALYSIS_FRESH_MINUTES` 新鲜度由后端维护、前端不再展示过期横幅，AI 面板页脚显示「数据采集于 X」），`services/analysis.py` + `TrendAnalysis` 快照 + `/api/ai-analysis/`、`/api/ai-analysis/run/`、`/api/refresh/` 透传 `analysis`，LLM 统一 DeepSeek 单链路（`ai_agent/llm.py`）；飞书推送保持手动 `push_report` / `push_news_digest`
 - **入库**：`save_items` 按 `(platform, source_url)` **upsert + 下榜删除** + `HeatSnapshot` 热度快照，保留文章 id 与 AI 分析字段
-- **AI 工作台**：`myapp/services/ai_agent/`（LangGraph 图 / 工具注册表 / SSE 流式 / 审批 / 用量）；DeepSeek fast/reason 两档；**类 Claude 写操作审批**（`interrupt()` → SSE `approval_required` → resolve 端点续跑）
+- **AI 工作台**：`myapp/services/ai_agent/`（LangGraph 图 / 工具注册表 / SSE 流式 / 审批 / 用量）；DeepSeek fast/reason 两档；**类 Claude 写操作审批**（`interrupt()` → SSE `approval_required` → resolve 端点续跑）；**停止生成**（`POST /api/ai/conversations/<id>/cancel/` 置 `_cancel_flags`，SSE 循环每 chunk 检查中断）；`agent_node` 调 LLM 前 `_strip_dangling_tool_calls` 自愈（清洗停止/中断残留的悬空 tool_call，防 DeepSeek 400）；**工具健壮性**（`_safe_sort` sort 白名单兜底 / `_cap_page_size` 上限 100 / 网络错误捕获 / 数据工具返回 `last_collected_at` + System 第 7 条时效规则）；**费用** `cost.py` 按 DeepSeek 官方价（`AI_MODEL_COST_JSON` 存空闲价，工作日 9-12/14-18 高峰 ×2）；**上下文窗口** `/api/ai/conversations/<id>/context/`（1M 窗口占用）
 - **匿名可用**：AI 端点无登录门槛，未登录落 `guest` 用户作用域（`views._effective_user_id`）；登录可选（个人会话持久化）
 - **前端**：App Shell（`MainLayout` 可收起左导航 + 左下角设置弹窗；**无顶栏**，页面标题/平台分类都在侧栏，「平台」分组点开对应热榜窗口）；**桌面端专用**（无移动端代码）；路由 `/` 总览（**5 统计卡置顶** + AI 分析侧栏 304px + 各平台热榜 2×2 Top8 + 新闻来源卡片 Top8；两栏等高、内容贴滚动条右缘、原生滚动条）· `/news/:id` 详情 · `/ai` 工作台 · `/collection` 采集状态；**无平台页/热点详情页/要闻列表页**——点平台卡片头或侧栏平台项开**平台热榜窗口**（`PlatformModal`+`stores/platformModal.js`，Top100，**多开可拖动**，单击条目直达原文）；点新闻来源卡片头开**新闻弹窗**（`NewsModal`+`stores/newsModal.js`，Top50，单击进详情）；统计卡「采集时间(≤1h 绿/1-3h 橙/>3h 红)/峰值热度/今日新增/在榜热点/接入平台·源正常(5·8 横排)」；AI 面板页脚显示「数据采集于 X」；一键采集用 toast + `utils/refreshBus.js` 后台刷新；图标 lucide（`utils/platformIcons.js` slug→组件映射）；**深色模式** `html[data-theme=dark]` 令牌覆盖 + localStorage
+  - **AI 工作台 UI**：悬浮对话卡（无分界线，双阴影）+ 会话栏可折叠（120px 留标题）；空会话居中标题/快捷 chips + 输入框轮换提示（8s 淡入淡出）+ 输入框悬浮在消息列上方；工具卡**默认折叠**（一行工具名+状态）；右侧详情栏（用量瓷砖 / 缓存命中率 / 上下文窗口进度条 / 累计费用）；发送自动建会话；流式打字机 + 停止生成；发送后强制滚底
 - **结构化字段**：`hot_level`(0/3/5)、`is_pinned`(置顶项排队首，其余热度排序不变，前端显示「置顶」徽章) 与 `ai_summary_type`(platform/cross) 取代 emoji 字符串匹配与 `[Cross]` 前缀协议
 - **新库初始化**：`migrate` → `seed_platforms` → `seed_sources` → `createsuperuser`
 
@@ -39,7 +40,7 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 .venv\Scripts\python.exe manage.py cleanup_hot [--days 7] [--dry-run]   # 清理旧热点（超保留窗口未刷新删除，HeatSnapshot 级联）
 .venv\Scripts\python.exe manage.py seed_platforms                      # 初始化平台（幂等）
 .venv\Scripts\python.exe manage.py seed_sources                        # 初始化默认源（幂等）
-.venv\Scripts\python.exe manage.py test myapp.tests                    # 185 个测试全部通过
+.venv\Scripts\python.exe manage.py test myapp.tests                    # 189 个测试全部通过
 .venv\Scripts\python.exe -X utf8 manage.py shell                       # -X utf8 防 GBK 报错
 ```
 

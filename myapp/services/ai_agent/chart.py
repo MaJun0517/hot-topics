@@ -83,4 +83,8 @@ def generate_chart(prompt: str) -> dict:
         option = {'title': {'text': '热度 Top 话题'},
                   'xAxis': {'type': 'category', 'data': ['暂无']},
                   'series': [{'type': 'bar', 'data': [0]}]}
-    return {'_chart': {'title': '数据图表', 'type': 'auto', 'option': option}}
+    title = (option.get('title') or {}).get('text') or '数据图表'
+    stype = (option.get('series') or [{}])[0].get('type') or 'bar'
+    # chart_summary 非下划线前缀 → 留在给 LLM 的 result 里（_chart 单独作为富内容 artifact）
+    return {'_chart': {'title': title, 'type': stype, 'option': option},
+            'chart_summary': f'已生成图表「{title}」（{stype} 图），chart 事件已推送'}

@@ -31,7 +31,8 @@ from myapp.services.ai_agent.repo import (
     get_pending_approval,
     get_user_daily_usage,
 )
-from myapp.services.ai_agent.streaming import stream_chat_sync, stream_approval_resolve_sync
+from myapp.services.ai_agent.streaming import stream_chat_sync, stream_approval_resolve_sync, request_cancel
+from myapp.services.ai_agent.cost import estimate_cost
 from myapp.serializers import (
     PlatformSerializer,
     HotArticleListSerializer,
@@ -339,6 +340,28 @@ def ai_messages(request, conversation_id):
     return Response(AiMessageSerializer(msgs, many=True).data)
 
 
+@api_view(['GET'])
+def ai_conversation_context(request, conversation_id):
+    """当前会话的上下文窗口用量（DeepSeek V4 上下文 1M tokens）。
+
+    used_tokens 优先取最近一次用量记录的真实 input+cache；空会话回退按消息内容估算。
+    """
+    uid = _effective_user_id(request)
+    if not get_conversation(conversation_id, uid):
+        return Response(status=404)
+    window = 1_000_000  # DeepSeek V4 上下文长度
+    from myapp.models import AiUsage
+    last = AiUsage.objects.filter(conversation_id=conversation_id).order_by('-id').first()
+    if last:
+        used = int(last.input_tokens or 0) + int(last.cache_read_tokens or 0)
+    else:
+        from myapp.services.ai_agent.agent_graph import SYSTEM_PROMPT, _estimate_text_tokens
+        msgs = list_messages(conversation_id)
+        used = _estimate_text_tokens(SYSTEM_PROMPT) + sum(_estimate_text_tokens(m.content or '') for m in msgs)
+    return Response({'used_tokens': used, 'window': window,
+                     'used_pct': round(used / window * 100, 2) if window else 0})
+
+
 @api_view(['POST'])
 def ai_stream(request, conversation_id):
     uid = _effective_user_id(request)
@@ -364,6 +387,16 @@ def ai_stream(request, conversation_id):
     resp['Cache-Control'] = 'no-cache'
     resp['X-Accel-Buffering'] = 'no'
     return resp
+
+
+@api_view(['POST'])
+def ai_stream_cancel(request, conversation_id):
+    """停止生成：置取消标记，SSE 循环每 chunk 检查后中断（当前步骤完成后生效）。"""
+    uid = _effective_user_id(request)
+    if not get_conversation(conversation_id, uid):
+        return Response(status=404)
+    request_cancel(conversation_id)
+    return Response(status=204)
 
 
 @api_view(['GET'])
@@ -414,9 +447,15 @@ def ai_usage_summary(request):
     rows = AiUsage.objects.filter(user_id=_effective_user_id(request), created_at__gte=since)
     totals = rows.aggregate(i=Sum('input_tokens'), o=Sum('output_tokens'),
                             t=Sum('total_tokens'), c=Sum('cache_read_tokens'))
+    # 费用：按每条用量记录的「发生时点」逐条计算（档位 + 高峰/空闲时段单价），estimate_cost 返回 CNY
+    cost = 0.0
+    for m, i, o, c, ts in rows.values_list(
+            'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'created_at'):
+        cost += estimate_cost(m, i or 0, o or 0, c or 0, when=ts)
+    cost = round(cost, 4)
     by_day = list(rows.extra(select={'date': "to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD')"})
                   .values('date').annotate(total=Sum('total_tokens')).order_by('date'))
     return Response({'totals': {
         'input_tokens': totals['i'] or 0, 'output_tokens': totals['o'] or 0,
         'total_tokens': totals['t'] or 0, 'cache_read_tokens': totals['c'] or 0,
-    }, 'by_day': by_day})
+    }, 'cost': cost, 'by_day': by_day})

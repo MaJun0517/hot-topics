@@ -1,15 +1,13 @@
 <template>
   <div class="chat-scroll" ref="scrollEl">
     <div class="chat-column">
-      <div v-if="messages.length === 0" class="empty-hint">
-        向 AI 助手提问热点问题，例如「今天微博最热的话题是什么？」
-      </div>
       <ChatMessage
         v-for="(m, i) in messages"
         :key="m.key || m.id || i"
         :msg="m"
         @resolve-approval="(approval, approve) => $emit('resolve-approval', approval, approve)"
         @regenerate="$emit('regenerate')"
+        @tick="scrollToBottom"
       />
       <div v-if="!atBottom" class="to-bottom-wrap">
         <button class="to-bottom" title="回到底部" @click="toBottom">
@@ -48,6 +46,15 @@ function toBottom() {
   atBottom.value = true
 }
 
+function forceScrollBottom() {
+  // 无条件滚到底部（发送消息后）
+  nextTick(() => {
+    const el = scrollEl.value
+    if (el) el.scrollTop = el.scrollHeight
+    atBottom.value = true
+  })
+}
+
 function onScroll() {
   atBottom.value = isAtBottom()
 }
@@ -61,7 +68,22 @@ function scrollToBottom() {
   })
 }
 
-watch(() => props.messages.length, scrollToBottom)
+let lastUserKey = null // 记住最近一条用户消息的 key，用于识别「新发送」
+watch(() => props.messages.length, () => {
+  const msgs = props.messages
+  // 从尾部找最后一条 user 消息（末尾可能是 deep-diving/assistant 等紧随节点）
+  let userMsg = null
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].type === 'user') { userMsg = msgs[i]; break }
+  }
+  const k = userMsg ? (userMsg.key || userMsg.id) : null
+  if (k && k !== lastUserKey) {
+    lastUserKey = k
+    forceScrollBottom() // 发送消息后强制滚到底部，不受此前滚动位置影响
+  } else {
+    scrollToBottom()
+  }
+})
 watch(() => props.messages[props.messages.length - 1]?.content, scrollToBottom)
 watch(() => props.conversationId, () => {
   nextTick(() => {
@@ -86,20 +108,15 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  scroll-behavior: smooth;
+  /* 去掉平滑滚动：打字机高频 tick 跟随需即时定位，平滑会滞后导致跟随中断 */
 }
 .chat-column {
-  max-width: 900px;
+  max-width: 1240px; /* 加宽：填满对话卡，减少左右空白 */
   margin: 0 auto;
-  padding: 16px 28px 24px;
+  /* 底部留白让最后一条消息可滚到悬浮输入框上方 */
+  padding: 16px 28px 170px;
   display: flex;
   flex-direction: column;
-}
-.empty-hint {
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 13px;
-  margin-top: 60px;
 }
 .to-bottom-wrap {
   position: sticky;

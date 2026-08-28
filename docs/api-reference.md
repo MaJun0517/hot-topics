@@ -36,13 +36,15 @@
 | /api/ai/conversations/ | GET/POST | 会话列表 / 新建 |
 | /api/ai/conversations/<id>/ | PUT/DELETE | 重命名 / 删除（+ checkpoint 清理） |
 | /api/ai/conversations/<id>/messages/ | GET | 消息列表 |
-| /api/ai/conversations/<id>/stream/ | POST | SSE 流式对话（body `{message, model}`；事件 `assistant_delta/tool/chart/report/approval_required/done/error`） |
+| /api/ai/conversations/<id>/stream/ | POST | SSE 流式对话（body `{message, model}`；事件 `assistant_delta/tool/chart/report/approval_required/done/cancelled/error`） |
+| /api/ai/conversations/<id>/cancel/ | POST | 停止生成：置取消标记，SSE 循环当前步骤完成后中断（发 `cancelled`、不发 `done`） |
+| /api/ai/conversations/<id>/context/ | GET | 当前会话上下文窗口占用（`{used_tokens, window: 1000000, used_pct}`，used 取最近用量真实 input+cache） |
 | /api/ai/conversations/<id>/pending-approval/ | GET | 待确认审批 |
 | /api/ai/approvals/<id>/resolve/ | POST | 批准/拒绝（body `{"approve": bool}`，SSE 续跑） |
 | /api/ai/reports/download/<filename>/ | GET | 报告下载（xlsx 白名单防穿越） |
-| /api/ai/usage/summary/?days=30 | GET | 用量汇总（totals + by_day） |
+| /api/ai/usage/summary/?days=30 | GET | 用量汇总（totals + by_day + cost；cost 按用量记录时点逐条算，DeepSeek 高峰/空闲时段计费） |
 
-> SSE 事件说明：`tool` 事件内含 `tool_name/arguments/result/latency_ms/status`，可选 `chart`/`report` 富内容字段（不是独立事件）；`done` 事件携带本轮用量供前端统计行展示：`{message_id, model, usage: {input_tokens, output_tokens, total_tokens, cache_read_tokens}, tool_rounds, cost}`。
+> SSE 事件说明：`tool` 事件内含 `tool_name/arguments/result/latency_ms/status`，可选 `chart`/`report` 富内容字段（不是独立事件）；`done` 事件携带本轮用量供前端统计行展示：`{message_id, model, usage: {input_tokens, output_tokens, total_tokens, cache_read_tokens}, tool_rounds, cost}`；`cancelled` 在停止生成后发出。
 
 > 未登录（无 Token）请求落到 `guest` 用户作用域；`/api/articles/<id>/` 详情含 `heat_trajectory`（热度轨迹）。
 

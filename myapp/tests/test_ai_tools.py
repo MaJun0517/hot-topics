@@ -41,6 +41,20 @@ class QueryHotTopicsToolTest(TestCase):
         result = get_tool('query_hot_topics').invoke({'heat_min': 150})
         self.assertEqual(result['count'], 2)
 
+    def test_invalid_sort_falls_back(self):
+        # 非法 sort 字段不崩溃，兜底按 heat_score 排序（防止 FieldError 整轮报错）
+        result = get_tool('query_hot_topics').invoke({'sort': 'does_not_exist'})
+        self.assertEqual(result['count'], 3)
+        self.assertEqual(result['items'][0]['title'], '话题0')  # 仍按热度降序
+
+    def test_page_size_capped(self):
+        result = get_tool('query_hot_topics').invoke({'page_size': 999999})
+        self.assertLessEqual(len(result['items']), 100)
+
+    def test_returns_last_collected_at(self):
+        result = get_tool('query_hot_topics').invoke({'platform': 'weibo'})
+        self.assertIn('last_collected_at', result)
+
 
 class GetRisingTopicsToolTest(TestCase):
     def test_days_threaded_as_window_hours(self):

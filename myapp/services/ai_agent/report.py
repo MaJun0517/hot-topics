@@ -50,4 +50,5 @@ def export_report(format: str, platform: str | None = None, top_n: int = 50) -> 
     filename = f'hot_topics_{timezone.now():%Y%m%d_%H%M%S}.xlsx'
     (REPORT_DIR / filename).write_bytes(buf.getvalue())
     return {'_report': {'format': 'excel', 'total': len(articles),
-                        'filename': filename, 'download_url': f'/api/ai/reports/download/{filename}/'}}
+                        'filename': filename, 'download_url': f'/api/ai/reports/download/{filename}/'},
+            'report_summary': f'已导出 Excel 报告（{len(articles)} 条）：{filename}，下载链接已生成'}

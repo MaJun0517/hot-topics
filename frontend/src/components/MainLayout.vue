@@ -56,7 +56,7 @@
 
     <div class="shell-main">
       <!-- 内容区（整页路由过渡已移除：异步内容下 transitionend 不触发会卡住整页 opacity 0 造成闪烁） -->
-      <main class="shell-content">
+      <main class="shell-content" :class="{ fullbleed: route.name === 'ai-workbench' }">
         <router-view />
       </main>
     </div>
@@ -331,6 +331,10 @@ async function handleLogout() {
 .shell-content {
   flex: 1;
   padding: 24px 0 24px 16px; /* 左留边（贴侧栏），右零边距 → 内容延伸到滚动条/屏幕右缘 */
+}
+/* AI 工作台全屏铺满：去掉四周留白 */
+.shell-content.fullbleed {
+  padding: 0;
 }
 
 /* 轻量 toast（右上角，一键采集反馈） */

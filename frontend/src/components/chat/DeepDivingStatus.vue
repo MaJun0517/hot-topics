@@ -1,7 +1,7 @@
 <template>
   <div class="deep-diving" role="status">
     <span class="spinner"></span>
-    <span>Deep diving<span class="dots"><span></span><span></span><span></span></span></span>
+    <span>正在分析热点<span class="dots"><span></span><span></span><span></span></span></span>
     <span v-if="elapsed >= 4" class="clock">· {{ elapsed }}s</span>
   </div>
 </template>

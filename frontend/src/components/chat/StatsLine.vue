@@ -1,6 +1,6 @@
 <template>
   <div class="stats-line">
-    <span class="item"><b>1</b> 轮 · <b>{{ stats.steps ?? 0 }}</b> 步</span>
+    <span class="item">第 <b>1</b> 回合 · <b>{{ stats.steps ?? 0 }}</b> 步</span>
     <span class="sep">|</span>
     <span class="item">输入 <b>{{ fmt(stats.usage?.input_tokens) }}</b> · 输出 <b>{{ fmt(stats.usage?.output_tokens) }}</b></span>
     <span v-if="stats.usage?.cache_read_tokens" class="sep">|</span>

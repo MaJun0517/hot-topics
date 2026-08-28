@@ -1,5 +1,29 @@
 # 已知问题 & 修复记录
 
+## 2026-08-28 工具调用层全面排查（sort 注入崩溃 / 超时崩溃 / 时效缺失）
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| `sort` 参数无白名单 → LLM 传错字段名整轮报错 | `query_hot_topics`/`query_news` 直接把 `sort` 传给 `.order_by()`，非法字段抛 FieldError | **白名单拦截**：`_safe_sort()` 校验字段（热点 `heat_score/published_at/updated_at/first_seen_at/title/id/hot_level`，资讯 `ai_importance/published_at/heat_score/cluster_size/id`），非法则兜底默认排序（热度降序/重要度降序，保留方向）；+2 测试 |
+| `page_size` 无上限 | 传 100000 直接执行，可能拖垮查询 | `_cap_page_size()` 封顶 **100** |
+| `platform_search` v2ex 连接超时直接崩溃 | 只捕获 ValueError，未捕获 httpx 连接错误（ConnectTimeout） | bilibili/v2ex 统一 `except (httpx.HTTPError, ValueError)` 返回 error dict；超时 15→10s |
+| 其它数据工具无 `last_collected_at` | 只给 query_hot_topics 加了时效字段 | `query_news`/`get_news_digest` 也返回 `last_collected_at`（Max(published_at)）；System 提示词第 7 条「时效」规则要求 agent 声明过期数据 |
+| `generate_chart`/`export_report` 给 LLM 返回空 `{}` | `_chart`/`_report` 作为 artifact 被剥离，LLM 看不到任何结果，误以为失败 | 增加非下划线 `chart_summary`/`report_summary` 摘要，LLM 知道图表/报告已生成（`_chart` 仍走富内容事件） |
+| bilibili 搜索 HTTP 412（无 wbi 签名）、web_lookup 连接 30s 才超时 | 外部接口限制 | bilibili 返回明确 error；web_lookup 超时 30→15s |
+
+## 2026-08-28 AI 工作台 UI/操作优化 + 停止生成 + 悬空 tool_call 自愈
+
+| 问题/改动 | 根因/说明 | 修复/状态 |
+|------|------|-----------|
+| 工具结果以原始 JSON 整段塞进卡片（`{"count":10,"items":[...]}`），参数全展开，观感最差 | `ToolResultCard` 直接 `JSON.stringify` 渲染 result | **按工具分发结构化渲染**：新增 `ToolResultView.vue`（`query_hot_topics`/`get_rising_topics` 表格、`get_news_digest`/`query_news` 列表、`get_collection_status` 状态行+绿红点、`get_trend_overview` 摘要、`web_lookup` 正文、其余折叠 JSON），热度万格式化/平台中文名/相对时间；兼容 live 对象与 DB 重放字符串 |
+| 工具卡参数/结果全展开，长对话卡片堆积 | 参数与结果都默认展开 | 参数默认折叠（一行 `参数: key=val` 摘要 + 点开展开）；卡片头可折叠整卡；失败只留错误消息不铺 JSON；失败卡片红边框 |
+| 无打字机效果，每步整段弹出 | 后端 `stream_mode='values'` 每 super-step 产完整文本，前端直接整段渲染 | **前端 reveal 打字机**：`TypewriterText.vue` 对收到的完整步骤文本做逐字/逐块 reveal（长文 ~800ms 内完成，尊重 `prefers-reduced-motion`）；assistant 节点渲染走 scoped slot + marked；每 tick 触发滚动跟随；不改后端流式协议（避免重写 SSE/中断/工具去重） |
+| 无法停止生成，只能等整轮跑完 | 无取消机制 | **停止生成**：新增 `POST /api/ai/conversations/<id>/cancel/` 置 `_cancel_flags`（`streaming.py` 模块级 dict），SSE 循环每 chunk 检查后中断并发 `cancelled`（不发 done）；前端 `AbortController` 断开 SSE + `cancelConversation`，输入框流式时换「⏹ 停止」按钮 |
+| 停止生成后下一条消息报 400 `insufficient tool messages` | 停止时若卡在「LLM 已发出 tool_calls 但工具消息未完成」，checkpoint 残留悬空 tool_call，下轮喂给 DeepSeek 触发 400 | **`agent_node` 自愈**：`_strip_dangling_tool_calls(messages)` 在调 LLM 前清洗——凡 assistant 消息的 tool_calls 未全部被 ToolMessage 应答（含部分应答的混合态），摘掉该条 tool_calls 并移除指向它的孤儿 ToolMessage；幂等，正常历史不受影响 |
+| 重命名用浏览器 `prompt()`、删除用 `confirm()` 原生弹窗 | ConversationSidebar 用原生 API | **内联交互**：重命名改项内 `<input>`（autofocus+全选，Enter/blur 提交、Esc 取消）；删除改项内「确认删除？✓/✕」确认条，`confirming` 高亮，无原生弹窗 |
+| 会话态模型下拉显示裸值 `fast`/`reason`，与着陆页全名不一致 | ChatInput option 文本裸写 | 下拉改显示 `DeepSeek-V4-Flash` / `DeepSeek-V4-Pro`（value 仍 fast/reason） |
+| "Deep diving…"、统计行「轮」等英文/生硬文案 | 未中文化 | 深潜态改「正在分析热点」；统计行改「第 1 回合 · N 步」；复制回答带「已复制 ✓」内联反馈 |
+
 ## 2026-08-27 首页 UI 优化：单击交互 / 卡片 Top8 / AI 侧栏 / 统计语义 / toast+图标
 
 | 问题/改动 | 根因/说明 | 修复/状态 |
@@ -184,48 +208,6 @@
 | 工作台/首页未登录点「AI 工作台」无反应 | 守卫静默重定向回首页 | 改匿名可用：后端 AI 端点去登录门槛，未登录落 guest 作用域 |
 | 前端批准按钮误判为拒绝 | MessageList re-emit 把 approve 布尔换成 approvalId | 修正事件透传 `(approval, approve)` |
 | collection-status 需登录 | 视图加了 IsAuthenticated | 去掉（公开页，规格未要求登录） |
-
-## 2026-08-24 架构重构
-
-| 问题 | 修复 |
-|------|------|
-| 刷新/AI 分析通过 subprocess 重入 Django，依赖 CWD、阻塞 worker | 抽 `services/ingest.py` 编排层，视图进程内调用 `run_refresh()` / `analyze_all()`，彻底删除 subprocess |
-| 抓取器逻辑全堆在 `fetch_hot.py` 命令里，与存储耦合 | 抽 `services/scrapers/` 采集器包（base + 每平台一模块 + 注册表），命令瘦身为薄包装 |
-| 飞书推送 130 行章鱼函数在 views.py | 抽 `services/feishu.py`（渲染/路径探测/发送），`FEISHU_USER_ID` 移入 `.env` |
-| LLM 配置双源读取（settings vs ai.py os.environ），默认值漂移 | ai.py 统一读 `settings.AI_LLM_*`，删除模块级独立默认值 |
-| 抖音爆/热靠 `'💥' in summary` 字符串匹配 | `HotArticle.hot_level` 结构化字段（0/3/5），抓取器直接落库，feishu 按字段判断 |
-| `[Cross]`/`[平台]` 前缀协议隐式耦合 | `ai_summary_type` 字段（platform/cross）分类，trend_overview 优先按字段查询（兼容旧前缀） |
-| 抓取全量 delete→create，id 全变、AI 分析被清 | `save_items` 按 `(platform, source_url)` upsert + 下榜删除，保留 id 与 AI 分析 |
-| 前端默认平台硬编码 'douyin' | 从 `platforms[0]` 推导；refresh 超时 60s→300s 对齐后端；后端分页默认 5→10 |
-| 热度"万"格式化/解析写两套 | 收敛到 `scrapers.base.parse_liked_count` / `extract_heat_num`；AnySearch 路径改为 `settings.ANYSEARCH_CLI` |
-| trend_overview 跨平台洞察从未真正置顶 | 修正守卫逻辑：先移除已存在条目再插入最前（测试抓出） |
-| 跨平台洞察被平台摘要覆盖 | 落点改选「非任一平台 Top1」的最低热度文章（新增测试） |
-
-## 2026-08-24 P1 采集层验证发现
-
-| 问题 | 根因 | 修复/状态 |
-|------|------|-----------|
-| Crawl4AI 后端按新版 API 写（`{url}` + `data.markdown`） | 实际复用的容器是 0.9.x（`{urls}` 数组 + Bearer token + `markdown.raw_markdown` 嵌套） | 适配 0.9.x：urls 数组 + `CRAWL4AI_TOKEN` + raw_markdown 解析（已提交 `3b4369e`） |
-| 热榜页直连 HTML 拿不到列表 | 微博 302→登录页、知乎 403、百度列表 JS 渲染、头条热榜页 404（无公开 URL） | Crawl4AI 容器渲染：**百度可抓但需真实解析器**（结构是 `[N ![img]]`+热度独立行+`[标题](url)`）；**微博/知乎 headless 仍被反爬挡（容器 500）**；头条无解 |
-| 聚合站可覆盖被挡平台 | — | rebang.today / tophub.today 经 Crawl4AI 渲染良好（`[标题](url)` 干净列表），为微博/知乎/百度/头条热榜的**候选替代方案**，待定 |
-| agent-reach 1.5.0 无 `read` 命令 | CLI 是配置/诊断/skill 管理器；平台读取走 SKILL.md 路由到底层工具（B站搜索 API、yt-dlp、feedparser、Jina） | `AgentReachBackend` 假设的 `agent-reach read` 接口**不匹配** → 需改直连底层工具（B站 `ranking/v2`、yt-dlp、feedparser），已**暂缓** |
-| AnySearch 关键词兜底数据质量差 | 返回通用搜索页（BBC/Facebook/聚合站首页等），heat=0，非真实热点 | 停用 `keyword-fallback` 默认源 |
-| dev 库混入历次会话测试残留 | qctest/qctest2/qcerr 平台、`errsrc` 源（chain `['_boom']`）、旧抖音文章 | 已清理（源/平台/文章/快照级联删除） |
-| 当前激活源全部停用/暂缓 | 热榜页无可行方案、agent-reach 后端待改写、兜底垃圾 | 微博/百度/知乎/头条/关键词兜底已停用；B站/油管仅剩激活但后端待改写 → 采集层暂不产数据，等待源方案确定 |
-
-## 2026-08-24 数据源打通（public_api 后端）
-
-| 问题 | 根因 | 修复/状态 |
-|------|------|-----------|
-| 四工具后端池对中文热榜页面力不从心 | 微博/知乎 headless 被反爬、头条无公开 URL、百度需真实解析器 | **新增配置驱动的 `public_api` 后端**：一个后端吃所有公开 JSON 热榜 API（`source.params` 配 url/item_key/title_key/heat_key/url_template） |
-| 微博热搜取不到 | `weibo.com/ajax/side/hotSearch` 需 `Referer` 头否则 403 | source params 加 `headers: {Referer: weibo.com}` |
-| 百度热搜拿不到 | Crawl4AI 渲染成功但通用 `N. 标题 热度` 解析器不匹配真实结构 | 写真实解析器：`[N ![]]` 排名行 + 独立整数热度行 + `[标题](链接)`（置顶项跳过，尾部 热/新 标签剥离） |
-| 超长 URL 撑爆 `source_url`（varchar 200） | 微博搜索链接 quote 长标题后编码超长 | `source_url` 放宽到 500 + `public_api` 的 `{title}` 截断 40 字符 |
-| 油管/YouTube 不可用 | 网络访问 youtube.com 超时（被墙） | 暂缓（需代理） |
-| RSS 源不可达 | 36kr/cnbeta 等源在本网络取不到 | 暂缓（换可达源再做） |
-| 知乎热榜 | API 401 + headless 500 | 暂缓（候选：聚合站 rebang.today 已验可渲染） |
-
-**已打通（真实数据）**：微博热搜 51 条、B站热门 100 条、百度热搜 50 条 —— 经 `public_api`/`crawl4ai` 后端 + 入库 + 热度快照，`fetch_hot` 一键刷新稳定（upsert 幂等）。AnySearch/Firecrawl key 已配入 `.env`（云兜底可用，未入库）。
 
 ## 通用注意事项
 

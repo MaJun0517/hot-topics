@@ -23,6 +23,15 @@ from myapp.services.ai_agent.cost import estimate_cost
 from myapp.services.ai_agent.repo import add_message, create_token_usage, get_pending_approval
 
 
+# 停止生成标记：conversation_id -> bool。进程内单机（与 _loop_graphs 同模式），
+# 由 /api/ai/conversations/<id>/cancel/ 置位，astream 循环每 chunk 检查后即弹走。
+_cancel_flags: dict[int, bool] = {}
+
+
+def request_cancel(conversation_id: int) -> None:
+    _cancel_flags[int(conversation_id)] = True
+
+
 def _sse(event: str, data: dict) -> str:
     def _json_default(v):
         # 工具结果里可能带 datetime（如 last_collected_at/first_seen_at），转 ISO 串
@@ -87,6 +96,7 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
             q.put(_sse('error', {'message':
                 f'会话有未处理的审批（{pending.tool_name}，id={pending.id}），请先在对话中批准或拒绝后再继续。'}))
             return
+        _cancel_flags.pop(conversation_id, None)  # 清残留取消标记
         saved = await _run_sync(add_message, conversation_id, 'user', message)
         graph = await get_agent_graph()
         state = _default_state(conversation_id, user_id)
@@ -97,6 +107,7 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
         state['messages'] = [HumanMessage(content=message, id=f'user_msg_{conversation_id}_{saved["id"]}')]
         config = {'configurable': {'thread_id': str(conversation_id)}}
         interrupted = None
+        cancelled = False
         seen: set = set()
         async for chunk in graph.astream(state, config=config, stream_mode='values'):
             interrupted = chunk.get('__interrupt__') or interrupted
@@ -106,9 +117,15 @@ async def _run_agent_turn(conversation_id: int, user_id: int, message: str, mode
                 q.put(_sse('assistant_delta', {'delta': last.content, 'message_id': None}))
             for tool_detail in _collect_tool_events(chunk, seen):
                 q.put(_sse('tool', tool_detail))
+            if _cancel_flags.pop(conversation_id, False):
+                # 停止生成：当前 LLM 步骤完成后中断，发 cancelled 且不发 done
+                cancelled = True
+                break
         if interrupted:
             for payload in interrupted:
                 q.put(_sse('approval_required', payload.value))
+        elif cancelled:
+            q.put(_sse('cancelled', {'message': '已停止生成'}))
         else:
             q.put(_done_event(saved['id'], model, chunk))
         usage = chunk.get('token_usage') or {}
@@ -138,10 +155,12 @@ async def _resume_approval(conversation_id: int, user_id: int, approval_id: int,
         if not resolved:
             q.put(_sse('error', {'message': '审批不存在或已处理'}))
             return
+        _cancel_flags.pop(conversation_id, None)  # 清残留取消标记
         graph = await get_agent_graph()
         config = {'configurable': {'thread_id': str(conversation_id)}}
         cmd = Command(resume={'approved': approve, 'note': '用户操作'})
         interrupted = None
+        cancelled = False
         seen: set = set()
         async for chunk in graph.astream(cmd, config=config, stream_mode='values'):
             interrupted = chunk.get('__interrupt__') or interrupted
@@ -151,9 +170,14 @@ async def _resume_approval(conversation_id: int, user_id: int, approval_id: int,
                 q.put(_sse('assistant_delta', {'delta': last.content, 'message_id': None}))
             for tool_detail in _collect_tool_events(chunk, seen):
                 q.put(_sse('tool', tool_detail))
+            if _cancel_flags.pop(conversation_id, False):
+                cancelled = True
+                break
         if interrupted:
             for payload in interrupted:
                 q.put(_sse('approval_required', payload.value))
+        elif cancelled:
+            q.put(_sse('cancelled', {'message': '已停止生成'}))
         else:
             model = await _run_sync(_get_conversation_model, conversation_id)
             q.put(_done_event(None, model, chunk))

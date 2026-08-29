@@ -6,13 +6,12 @@
       </button>
     </template>
 
-    <!-- 加载骨架（无空白闪烁：尺寸对齐真实内容） -->
+    <!-- 加载骨架 -->
     <div v-if="loading" class="ai-loading">
       <div class="skeleton sk-line" style="width: 92%"></div>
-      <div class="skeleton sk-line" style="width: 58%"></div>
+      <div class="skeleton sk-line" style="width: 76%"></div>
       <div class="skeleton sk-cloud"></div>
-      <div class="skeleton sk-donut"></div>
-      <div class="skeleton sk-line" style="width: 70%"></div>
+      <div class="skeleton sk-line" style="width: 58%"></div>
     </div>
 
     <!-- 空态 -->
@@ -21,48 +20,34 @@
       <p v-if="lastCollected && lastCollected !== '从未'" class="ai-empty-sub">数据采集于 {{ lastCollected }}</p>
     </div>
 
-    <!-- 数据态 -->
+    <!-- 数据态：分点解读 + 标签云 + 上升话题 -->
     <div v-else class="ai-content">
       <div class="ai-block">
-        <span class="ai-label">📊 趋势解读</span>
-
-        <!-- 旧形状兼容：单一 text -->
-        <p v-if="trendInsight.text" class="ai-trend">{{ trendInsight.text }}</p>
-
-        <!-- 新形状：热点（按平台）+ 新闻 -->
-        <template v-else>
-          <div v-if="hotPoints.length" class="insight-sec">
-            <span class="insight-sub">🔥 热点趋势</span>
-            <div v-for="(pt, i) in hotPoints" :key="'pt' + i" class="insight-point">
-              <span class="insight-plabel">{{ pt.label }}</span>
-              <span class="insight-ptext">{{ pt.text }}</span>
-            </div>
-          </div>
-          <div v-if="trendNews" class="insight-sec">
-            <span class="insight-sub">📰 新闻趋势</span>
-            <p class="ai-trend">{{ trendNews }}</p>
-          </div>
-          <p v-if="!hotPoints.length && !trendNews" class="ai-trend">暂无趋势数据</p>
+        <span class="ai-label">趋势解读</span>
+        <template v-if="hotPoints.length || newsText">
+          <p v-for="(pt, i) in displayHotPoints" :key="'h' + i" class="insight-point">
+            <span v-if="pt.label" class="insight-plabel">{{ pt.label }}</span>
+            <span class="insight-ptext">{{ pt.text }}</span>
+          </p>
+          <p v-if="newsText" class="insight-point">
+            <span class="insight-plabel">新闻</span>
+            <span class="insight-ptext">{{ condensedNews }}</span>
+          </p>
         </template>
+        <p v-else class="ai-trend">暂无趋势数据</p>
       </div>
 
       <div v-if="analysis.data.keywords?.length" class="ai-block">
-        <span class="ai-label">🔑 关键词</span>
-        <WordCloud :words="analysis.data.keywords" height="120px" />
-      </div>
-
-      <div class="ai-block">
-        <span class="ai-label">💭 情感分布</span>
-        <DonutChart :data="sentimentData" height="120px" />
+        <span class="ai-label">关键词</span>
+        <WordCloud :words="analysis.data.keywords" height="110px" />
       </div>
 
       <div v-if="topRising.length" class="ai-block">
-        <span class="ai-label">🚀 上升话题</span>
+        <span class="ai-label">上升话题</span>
         <ul class="rise-list">
           <li v-for="(r, i) in topRising" :key="r.title + r.platform" class="rise-row">
             <span class="rise-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
             <span class="rise-title">{{ r.title }}</span>
-            <span v-if="r.growth_ratio != null" class="rise-grow">+{{ Math.round(r.growth_ratio * 100) }}%</span>
             <span class="rise-heat">{{ fmtHeat(r.heat) }}</span>
           </li>
         </ul>
@@ -80,7 +65,6 @@ import { computed } from 'vue'
 import { Bot } from 'lucide-vue-next'
 import DashboardPanel from '../DashboardPanel.vue'
 import WordCloud from '../charts/WordCloud.vue'
-import DonutChart from '../charts/DonutChart.vue'
 
 const props = defineProps({
   analysis: { type: Object, default: null },
@@ -90,16 +74,7 @@ const props = defineProps({
 })
 defineEmits(['refresh'])
 
-const sentimentData = computed(() => {
-  const s = props.analysis?.data?.sentiment || {}
-  return [
-    { name: '正面', value: s.positive || 0, itemStyle: { color: '#4caf50' } },
-    { name: '中性', value: s.neutral || 0, itemStyle: { color: '#9e9e9e' } },
-    { name: '负面', value: s.negative || 0, itemStyle: { color: '#f44336' } },
-  ]
-})
-
-const topRising = computed(() => (props.analysis?.data?.rising_topics || []).slice(0, 5))
+const topRising = computed(() => (props.analysis?.data?.rising_topics || []).slice(0, 3))
 
 const trendInsight = computed(() => props.analysis?.data?.trend_insight || {})
 const hotPoints = computed(() => {
@@ -108,7 +83,26 @@ const hotPoints = computed(() => {
   if (hot.overview) return [{ label: '整合', text: hot.overview }]  // 兼容旧形状
   return []
 })
-const trendNews = computed(() => trendInsight.value.news || '')
+const newsText = computed(() => trendInsight.value.news || '')
+
+// 精简长文本：按句切分，累计不超过 maxLen 字（至少保留第一句），超出补省略号
+function condense(text, maxLen = 80) {
+  if (!text) return ''
+  const sentences = text.split(/(?<=[。！？；])/).filter(s => s.trim())
+  let out = ''
+  for (const s of sentences) {
+    if (out && out.length + s.length > maxLen) break
+    out += s
+    if (out.length >= maxLen) break
+  }
+  if (!out) out = sentences[0] || ''
+  return out.length < text.length ? out.replace(/[。！？；]+$/, '') + '…' : out
+}
+// 展示用分点：每点文本截短，控制面板高度
+const displayHotPoints = computed(() =>
+  hotPoints.value.map(pt => ({ label: pt.label || '', text: condense(pt.text) }))
+)
+const condensedNews = computed(() => condense(newsText.value))
 
 function fmtHeat(h) {
   if (h == null) return '—'
@@ -148,12 +142,6 @@ function fmtHeat(h) {
 .sk-cloud {
   height: 56px;
 }
-.sk-donut {
-  height: 100px;
-  border-radius: 50% !important;
-  width: 100px;
-  align-self: center;
-}
 
 .ai-empty-block {
   padding: 20px 0;
@@ -185,43 +173,30 @@ function fmtHeat(h) {
   margin-bottom: 8px;
 }
 .ai-trend {
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.8;
   color: var(--text-secondary);
   margin: 0;
 }
 
-.insight-sec {
-  margin-bottom: 10px;
+/* 分点解读：标签行内融入正文，不占独立列 */
+.insight-point {
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text-primary);
+  margin: 0 0 10px;
 }
-.insight-sec:last-child {
+.insight-point:last-child {
   margin-bottom: 0;
 }
-.insight-sub {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--color-accent);
-  margin-bottom: 6px;
-}
-.insight-point {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 6px;
-  line-height: 1.7;
-}
 .insight-plabel {
-  flex: none;
-  min-width: 60px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--color-accent);
-  white-space: nowrap;
+  margin-right: 8px;
 }
 .insight-ptext {
-  flex: 1;
-  font-size: 12.5px;
-  color: var(--text-secondary);
+  font-size: 14px;
 }
 
 .rise-list {
@@ -258,12 +233,6 @@ function fmtHeat(h) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.rise-grow {
-  flex: none;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--color-success);
 }
 .rise-heat {
   flex: none;

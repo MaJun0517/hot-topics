@@ -59,7 +59,7 @@ python manage.py fetch_hot                          # 抓取热榜（微博/百�
 python manage.py fetch_news                         # 新闻漏斗（官方源 → NewsItem + 每日要闻）
 python manage.py news_digest                        # 重跑要闻精筛（不重采）
 python manage.py login_session <slug>               # Playwright 登录会话（抖音/知乎类需登录的源）
-python manage.py embed_content                      # 语义向量回填/增量（需先装 pgvector 扩展）
+python manage.py embed_content                      # 语义向量回填/增量（pgvector 扩展已装、向量已回填，日常无需手动跑）
 ```
 
 ---

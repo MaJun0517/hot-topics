@@ -300,3 +300,37 @@ class TrendAnalysis(models.Model):
 
     def __str__(self):
         return f'TrendAnalysis@{self.generated_at}'
+
+
+class PushRecord(models.Model):
+    """飞书推送记录（一次推送一条，含发送结果与内容预览）。"""
+
+    class ReportType(models.TextChoices):
+        REPORT = 'report', '热点速报'
+        DIGEST = 'digest', '每日要闻'
+
+    class TargetType(models.TextChoices):
+        USER = 'user', '用户'
+        CHAT = 'chat', '群聊'
+
+    class Status(models.TextChoices):
+        SUCCESS = 'success', '成功'
+        FAILED = 'failed', '失败'
+
+    report_type = models.CharField(max_length=10, choices=ReportType.choices, verbose_name='推送类型')
+    channel = models.CharField(max_length=10, default='card', verbose_name='渠道')  # card/markdown
+    recipient_type = models.CharField(max_length=10, choices=TargetType.choices, default=TargetType.USER, verbose_name='接收人类型')
+    recipient = models.CharField(max_length=128, default='', verbose_name='接收人')
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.FAILED, verbose_name='状态')
+    error_message = models.TextField(blank=True, default='', verbose_name='错误信息')
+    message_id = models.CharField(max_length=128, blank=True, default='', verbose_name='飞书消息ID')
+    content_preview = models.TextField(blank=True, default='', verbose_name='内容预览')
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name='推送时间')
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = '飞书推送记录'
+        verbose_name_plural = '飞书推送记录'
+
+    def __str__(self):
+        return f'PushRecord@{self.report_type}:{self.status}'

@@ -32,18 +32,55 @@
         </div>
       </div>
     </div>
+
+    <div class="block">
+      <h3 class="block-title">飞书推送</h3>
+      <div class="push-actions">
+        <button class="push-btn" :disabled="pushing" @click="doPush('report')">
+          {{ pushing && pushType === 'report' ? '推送中…' : '📊 推送速报' }}
+        </button>
+        <button class="push-btn" :disabled="pushing" @click="doPush('digest')">
+          {{ pushing && pushType === 'digest' ? '推送中…' : '📰 推送要闻' }}
+        </button>
+        <span v-if="pushStatus" class="push-status" :class="pushOk ? 'ok' : 'err'">{{ pushStatus }}</span>
+      </div>
+
+      <table class="push-table">
+        <thead>
+          <tr><th>时间</th><th>类型</th><th>渠道</th><th>接收人</th><th>状态</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="h in history" :key="h.id">
+            <td>{{ fmtPushTime(h.created_at) }}</td>
+            <td>{{ h.report_type === 'digest' ? '要闻' : '速报' }}</td>
+            <td>{{ h.channel === 'card' ? '卡片' : '文本' }}</td>
+            <td class="mono">{{ h.recipient || '—' }}</td>
+            <td :class="h.status === 'success' ? 'st-ok' : 'st-err'">{{ h.status === 'success' ? '成功' : '失败' }}</td>
+          </tr>
+          <tr v-if="!history.length"><td colspan="5" class="push-empty">暂无推送记录</td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import api from '../api'
+import { pushFeishu, getPushHistory } from '../api'
 
 const sources = ref([])
 const loading = ref(false)
 const error = ref('')
 
+const history = ref([])
+const pushing = ref(false)
+const pushType = ref('')
+const pushStatus = ref('')
+const pushOk = ref(true)
+
 onMounted(async () => {
+  loadHistory()
   loading.value = true
   try {
     const data = await api.get('/collection-status/').then(r => r.data)
@@ -54,6 +91,38 @@ onMounted(async () => {
     loading.value = false
   }
 })
+
+async function loadHistory() {
+  try {
+    const d = await getPushHistory({ page_size: 10 })
+    history.value = d.results || []
+  } catch (_) { /* 历史加载失败不阻塞推送 */ }
+}
+
+async function doPush(type) {
+  pushing.value = true
+  pushType.value = type
+  pushStatus.value = ''
+  try {
+    const r = await pushFeishu({ report_type: type, format: 'card' })
+    pushOk.value = !!r.success
+    pushStatus.value = r.success ? (r.message || '推送成功') : ('推送失败：' + (r.message || ''))
+    await loadHistory()
+  } catch (e) {
+    pushOk.value = false
+    pushStatus.value = '推送失败：' + (e.response?.data?.message || e.message)
+  } finally {
+    pushing.value = false
+    pushType.value = ''
+  }
+}
+
+function fmtPushTime(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  const p = n => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
 
 function relativeTime(iso) {
   if (!iso) return '从未采集'
@@ -192,6 +261,63 @@ function hasResult(s) {
 }
 .result-error {
   color: #dc2626;
+}
+.push-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.push-btn {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--color-accent);
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+.push-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.push-status {
+  font-size: 13px;
+}
+.push-status.ok {
+  color: var(--color-success);
+}
+.push-status.err {
+  color: var(--color-error);
+}
+.push-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.push-table th,
+.push-table td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+.push-table th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.push-table .mono {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+}
+.push-table .st-ok {
+  color: var(--color-success);
+}
+.push-table .st-err {
+  color: var(--color-error);
+}
+.push-empty {
+  text-align: center;
+  color: var(--text-muted);
 }
 .error-msg {
   color: #dc2626;

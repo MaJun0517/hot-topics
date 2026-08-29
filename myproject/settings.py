@@ -17,8 +17,16 @@ env = environ.Env(
     SECRET_KEY=(str, 'django-insecure-dev-only-change-me'),
     CORS_ORIGINS=(list, ['http://localhost:5175', 'http://127.0.0.1:5175']),
     LOG_LEVEL=(str, 'INFO'),
-    # 飞书推送目标用户
+    # 飞书推送：直连 OpenAPI（app_id+app_secret 换 tenant_access_token），bot 身份发送
+    FEISHU_APP_ID=(str, ''),
+    FEISHU_APP_SECRET=(str, ''),
+    # 目标用户（本应用语境下的 open_id）/ 目标群（chat 推送时回退到 FEISHU_CHAT_ID）
     FEISHU_USER_ID=(str, ''),
+    FEISHU_CHAT_ID=(str, ''),
+    # 飞书对话中继（manage.py feishu_chat）：模型档位 / 写工具策略(reject|approve) / lark-cli profile 名
+    FEISHU_CHAT_MODEL=(str, 'fast'),
+    FEISHU_CHAT_WRITE_POLICY=(str, 'reject'),
+    FEISHU_CHAT_PROFILE=(str, 'hot_topics'),
     # AnySearch CLI 路径（兜底抓取工具，默认 ~/.claude/skills/anysearch/...）
     ANYSEARCH_CLI=(str, str(Path.home() / '.claude' / 'skills' / 'anysearch' / 'scripts' / 'anysearch_cli.py')),
     # AnySearch API Key（显式传给 subprocess，供 CLI 认证；缺省走 CLI 自身 .env）
@@ -233,8 +241,16 @@ EMBEDDINGS_ENABLED = env('EMBEDDINGS_ENABLED')
 EMBED_BATCH_SIZE = env('EMBED_BATCH_SIZE')
 EMBED_BACKFILL_CAP = env('EMBED_BACKFILL_CAP')
 
-# ---- 飞书推送 ----
+# ---- 飞书推送（直连 OpenAPI）----
+FEISHU_APP_ID = env('FEISHU_APP_ID')
+FEISHU_APP_SECRET = env('FEISHU_APP_SECRET')
 FEISHU_USER_ID = env('FEISHU_USER_ID')
+FEISHU_CHAT_ID = env('FEISHU_CHAT_ID')
+
+# ---- 飞书对话中继 ----
+FEISHU_CHAT_MODEL = env('FEISHU_CHAT_MODEL')
+FEISHU_CHAT_WRITE_POLICY = env('FEISHU_CHAT_WRITE_POLICY')
+FEISHU_CHAT_PROFILE = env('FEISHU_CHAT_PROFILE')
 
 # ---- AnySearch CLI（数据采集兜底）----
 ANYSEARCH_CLI = env('ANYSEARCH_CLI')

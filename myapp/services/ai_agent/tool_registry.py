@@ -55,9 +55,10 @@ def trigger_refresh() -> dict:
 
 
 @tool
-def push_feishu() -> dict:
-    """推送今日热点速报到飞书。"""
-    return tools.push_feishu()
+def push_feishu(report_type: str = 'report', recipient: str | None = None,
+                recipient_type: str = 'user') -> dict:
+    """推送飞书交互卡片。report_type=report(热点速报)/digest(每日要闻)；recipient 为 ou_xxx(用户) 或 oc_xxx(群)；recipient_type=user/chat；留空 recipient 走默认配置(FEISHU_USER_ID/FEISHU_CHAT_ID)。"""
+    return tools.push_feishu(report_type, recipient, recipient_type)
 
 
 @tool

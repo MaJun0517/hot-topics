@@ -102,6 +102,17 @@
       </div>
     </template>
 
+    <!-- 飞书推送结果 -->
+    <template v-else-if="kind === 'push'">
+      <div class="push-result">
+        <span class="push-badge" :class="data.pushed ? 'ok' : 'err'">{{ data.pushed ? '已推送' : '推送失败' }}</span>
+        <span class="push-type">{{ data.report_type === 'digest' ? '📰 每日要闻' : '📊 热点速报' }}</span>
+        <span class="push-recipient mono">{{ data.recipient_type === 'chat' ? '群' : '用户' }} {{ data.recipient || '—' }}</span>
+        <span v-if="data.message_id" class="push-mid mono">#{{ data.message_id }}</span>
+        <span class="push-status">{{ data.status }}</span>
+      </div>
+    </template>
+
     <!-- 语义检索：历史相似内容（带相似度分数） -->
     <template v-else-if="kind === 'semantic'">
       <div class="tr-list">
@@ -183,6 +194,7 @@ const kind = computed(() => {
   if (n === 'web_lookup') return 'text'
   if (n === 'rss_read' || n === 'platform_search') return 'links'
   if (n === 'semantic_search') return 'semantic'
+  if (n === 'push_feishu') return 'push'
   return 'json'
 })
 
@@ -345,6 +357,43 @@ function statusDot(s) {
 }
 .sem-kind {
   color: var(--text-secondary);
+}
+.push-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  padding: 2px 0;
+}
+.push-badge {
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.push-badge.ok {
+  background: rgba(5, 150, 105, 0.12);
+  color: var(--color-success);
+}
+.push-badge.err {
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--color-error);
+}
+.push-type {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.push-recipient,
+.push-mid {
+  color: var(--text-muted);
+}
+.push-status {
+  color: var(--text-secondary);
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
 }
 .sem-dist {
   color: var(--color-accent);

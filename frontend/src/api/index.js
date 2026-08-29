@@ -92,4 +92,21 @@ export function semanticSearch(query, top_n = 8, source = 'all') {
   return api.get('/search/semantic/', { params: { q: query, top_n, source } }).then(r => r.data)
 }
 
+// --------- 飞书推送 ----------
+
+export function pushFeishu(payload = {}) {
+  return api.post('/feishu/push/', payload, { timeout: 60000 }).then(r => r.data)
+}
+
+export function getPushHistory(params = {}) {
+  const query = {}
+  if (params.page) query.page = params.page
+  if (params.page_size) query.page_size = params.page_size
+  return api.get('/feishu/history/', { params: query }).then(r => r.data)
+}
+
+export function previewFeishu(type = 'report', fmt = 'card') {
+  return api.get('/feishu/preview/', { params: { type, fmt } }).then(r => r.data)
+}
+
 export default api

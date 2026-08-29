@@ -28,6 +28,16 @@
 | /api/news/digest/ | GET | 无 | 今日要闻，按分类分组返回 `{official: [...], tech: [...]}`（各取前 `?per_category=` 默认 6） |
 | /api/news/sources/ | GET | 无 | 新闻源统计（source_name + category + cnt + latest） |
 
+### 飞书推送（Card 2.0 交互卡片 / Markdown）
+
+| 端点 | 方法 | 认证 | 说明 |
+|------|------|------|------|
+| /api/feishu/push/ | POST | 无 | 推送飞书。body `{report_type: report\|digest, format: card\|markdown, recipient?, recipient_type?: user\|chat}`；默认卡片发 `FEISHU_USER_ID`，可显式指定接收人/群。返回 `{success, message, record:{id,status,report_type,channel,recipient,recipient_type,message_id}}`，每次推送落 `PushRecord` 历史 |
+| /api/feishu/history/ | GET | 无 | 推送历史分页（`?page=&page_size=`），字段 report_type/channel/status/recipient/created_at/error_message/message_id |
+| /api/feishu/preview/ | GET | 无 | 预览推送内容（不发送）：`?type=report\|digest&fmt=card\|markdown`。**参数用 `fmt` 而非 `format`**——DRF 会把 `format` 当内容协商后缀，GET 会 404 |
+
+> 卡片为飞书 Card 2.0（`schema:"2.0"`），`column_set` 子节点必须是 `column`。接收人解析：显式 `recipient` 优先，否则 user→`FEISHU_USER_ID`、chat→`FEISHU_CHAT_ID`。发送走**直连 OpenAPI**（`FEISHU_APP_ID`+`FEISHU_APP_SECRET` 换 tenant_access_token，bot 身份），不依赖 lark-cli。
+
 > 平台列表 `/api/platforms/` 含 `category` 字段（`hot`/`news`）：`hot` 分类进侧栏「平台」分组（点击开对应热榜窗口），`news` 分类来源在首页按来源卡片展示、点卡片弹窗看全量（详情走 `/news/:id`）。
 
 ### AI 工作台（匿名可用，登录可选）

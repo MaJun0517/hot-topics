@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from myapp.models import Platform, HotArticle, NewsItem, Source, AiConversation, AiMessage
+from myapp.models import Platform, HotArticle, NewsItem, Source, AiConversation, AiMessage, PushRecord
 
 
 # --------- Auth Serializers ----------
@@ -141,4 +141,15 @@ class AiMessageSerializer(serializers.ModelSerializer):
         model = AiMessage
         fields = ['id', 'role', 'content', 'model', 'tool_calls', 'tool_results',
                   'extra', 'created_at']
+        read_only_fields = fields
+
+
+# --------- 飞书推送 ----------
+
+
+class PushRecordSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PushRecord
+        fields = ['id', 'report_type', 'channel', 'recipient_type', 'recipient',
+                  'status', 'error_message', 'message_id', 'content_preview', 'created_at']
         read_only_fields = fields

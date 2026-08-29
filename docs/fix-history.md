@@ -1,16 +1,60 @@
 # 已知问题 & 修复记录
 
-## 2026-08-28 引入 pgvector 语义检索（bge-small-zh-v1.5，工作台工具 + 选题推荐）
+## 2026-08-29 飞书 bot 对话中继（飞书私聊 → AI 工作台 → 回复）
 
 | 改动 | 说明 | 状态 |
 |------|------|-----------|
-| 引入 pgvector | HotArticle/NewsItem 各加 `embedding VectorField(512)` + `embedding_model`（换 bge-m3 重嵌）+ HNSW 索引；迁移 0012 首操作 `CREATE EXTENSION IF NOT EXISTS vector`（扩展未装 fail-fast 属正确行为） | **待 PG18 装扩展后 migrate** |
+| 收消息 | lark-cli 子进程 `event consume im.message.receive_v1 --as bot --profile hot_topics`（NDJSON stdout + stderr `[event] ready` 标记；**stdin 必须保持打开**，无界运行 EOF=优雅退出；terminate() 而非 kill -9） | 完成 |
+| **profile 隔离** | 本机 lark-cli 默认 profile 是另一项目（招投标系统 uvicorn:8001）的应用且其消费者在活跃收消息 → **不能动全局配置**；用 named profile（`config init --name hot_topics` + 全局 `--profile`）完全隔离，两 bus 共存 | 完成 |
+| `services/feishu_chat.py` | `parse_event`（过滤 bot 回声/非文本/群聊）、有界 message_id 去重、open_id→`feishu_<open_id>` User→一人一 AiConversation、`run_agent_reply`（拼 assistant_delta；confirm_write 按 `FEISHU_CHAT_WRITE_POLICY` 默认 reject 自动处理续跑，上限 5 轮防死循环；空回复兜底查最后一条非空 assistant）、`handle_message` 单条异常隔离 | 完成 |
+| `manage.py feishu_chat` | 长驻命令：后台线程等 ready 标记、逐行处理、SIGTERM 优雅退出；`_resolve_lark` **内联**（切直连 OpenAPI 后 feishu.py 已删该函数，命令不能 import） | 完成 |
+| 发送 | `feishu.py` 加 `send_text(recipient, text)`——复用 `_send_markdown` 直连 OpenAPI，不落 PushRecord | 完成 |
+| 采坑 | ①`connections.close_all()` 不能放 `run_agent_reply` 的 finally——TestCase 事务连接被关，测试报连接失效 → 抽 `close_db_connections()` 由命令层每轮调用 ②`done` 事件不带文本，最终回复=assistant_delta 拼接+DB 兜底 | 已修复 |
+| 配置 | `FEISHU_CHAT_MODEL`(fast)/`FEISHU_CHAT_WRITE_POLICY`(reject)/`FEISHU_CHAT_PROFILE`(hot_topics) | 完成 |
+| 测试 | `test_feishu_chat.py` 13 个（parse 过滤/去重/映射隔离/审批拒绝续跑/兜底/send_text）；全量 255 绿 | 完成 |
+
+## 2026-08-29 飞书推送模板重构：热点=AI分析+Top10注明平台；新闻=AI分析+每来源前3条
+
+| 改动 | 说明 | 状态 |
+|------|------|-----------|
+| 热点卡/Markdown | `build_report_card`/`build_report` 改为：AI 分析（跨平台洞察）+ **跨平台热度最高 10 条**（每条注明 `[平台]`，单列连续编号 1-10） | 完成 |
+| 新闻卡/Markdown | `build_news_digest_card`/`build_news_digest_report` 改为：AI 分析（复用跨平台洞察）+ **每个新闻来源前 3 条**（`_group_news_by_source` 按 source_name 分组，ai_importance+heat 排序，**跨来源连续编号**） | 完成 |
+| 排版 | 卡片统一**单列**（body.elements 全宽 markdown 块，去 column_set 双列） | 完成 |
+| 辅助函数 | `_ai_insight_lines`（AI 分析取数，无快照回退 ai_summary）、`_news_line`、`_article_line(with_platform)` | 完成 |
+| **实测** | 热点/新闻两张卡片真实推送成功（真实 message_id）；242 测试全绿（+模板断言：Top10 注明平台、新闻卡 AI 分析 + 来源分组） | 完成 |
+| 渲染坑 | ①飞书卡片 markdown 把 `1. ` 当有序列表语法**吞掉编号**（首项 1/2/3 不显示，但 `4.` 保留）→ 编号改 `**N.**` 加粗 ②AI 分析 `[:300]` 截断「内容不全」→ limit 提到 2000 全文展示 ③新闻卡只查 `is_digest=True` 导致凤凰/财新（无 digest 标记）整源缺失 → 改查近 72h **全部**新闻（`NEWS_FRESHNESS_HOURS` 窗口），每来源前 3 ④**热点/新闻 AI 分析重复**（两卡共用整段洞察）→ 拆 `_hot_insight_lines`（trend_insight.hot）与 `_news_insight_lines`（trend_insight.news），各取所需 | 已修复 |
+
+## 2026-08-29 飞书推送改直连 OpenAPI（去 lark-cli 依赖，修正应用归属）
+
+| 改动 | 说明 | 状态 |
+|------|------|-----------|
+| **根因** | lark-cli 全局配置里是**另一个项目**的应用 `cli_aa186c417f38dbc2`（马俊在它语境下的 open_id 是 `ou_757b8e8...`）；hot-topics 该用 `cli_aabea151f938dbd7`（它语境下马俊 open_id 是 `ou_5f84...`，即原 `.env` 值）。lark-cli 全局单应用无法两项目共存 | 已定位 |
+| **方案** | `feishu.py` 弃用 lark-cli，改**直连飞书 OpenAPI**：`_get_tenant_token`（app_id+secret 换 token，2h 缓存）+ `_post_message`（`im/v1/messages`，bot 身份，卡片 `interactive` / 文本 `post`）；`PushRecord`/`do_push`/API/前端全不变 | 完成 |
+| 配置 | `.env`/settings 新增 `FEISHU_APP_ID`+`FEISHU_APP_SECRET`，`FEISHU_USER_ID` **还原**为 `ou_5f84...`（cli_aabea151f938dbd7 语境） | 完成 |
+| open_id 反查 | union_id（租户内跨应用一致）→ 该应用 open_id：`GET /contact/v3/users/<union_id>?user_id_type=union_id` | 完成 |
+| **实测** | 直连 OpenAPI 发卡片成功（真实 message_id）；242 测试全绿；前端无需改 | 完成 |
+
+## 2026-08-29 飞书推送升级：Card 2.0 交互卡片 + 推送 API/历史 + AI 工具增强
+
+| 改动 | 说明 | 状态 |
+|------|------|-----------|
+| 交互卡片 | `feishu.py` 新增 `build_report_card`/`build_news_digest_card`（Card 2.0，`schema:"2.0"` + header + column_set 分组），推送默认发卡片，`--msg-type interactive --content` 经 bash 传参链路发送；可回退 Markdown | 完成 |
+| 推送 API + 历史 | 新增 `PushRecord` 模型（迁移 0013）+ `do_push` 统一入口（构建→发送→落库，失败也落库）+ `/api/feishu/push/`、`/api/feishu/history/`、`/api/feishu/preview/` 端点；接收人支持 user/chat + 显式指定（新增 `FEISHU_CHAT_ID` 配置） | 完成 |
+| AI 工作台 `push_feishu` | 签名扩为 `(report_type, recipient, recipient_type)`，支持选速报/要闻 + 指定接收人/群，审批 confirm_write 保持，返回含 message_id | 完成 |
+| 前端 | 采集页加「飞书推送」区块（速报/要闻按钮 + 历史表）；`ToolResultView` 加 push 专属绿色状态条 | 完成 |
+| **实测** | 速报/要闻两张卡片真实推送成功（真实 message_id），历史落库；225+14=239 测试全绿；Vite build 通过 | 完成 |
+| bot 身份切换 | 默认 `--as bot` 发送（消息显示为机器人而非马俊本人）。**坑**：bot 发送要求 `FEISHU_USER_ID` 是**本应用语境** open_id——`lark-cli auth status` 里的 `ou_5f84...` 是 lark-cli 登录态语境（报 `open_id cross app`），用 `lark-cli contact +get-user` 查得的 `ou_757b8e8...` 才行；已更新 .env | 完成 |
+| 采坑记录 | ① Card 2.0 `column_set` 子节点是 `columns` 不是 `elements`（lark 200621 报错）② DRF GET `?format=` 会当内容协商后缀→404，preview 改用 `fmt` ③ bot 私聊 open_id 跨应用语境 ④ `column_set` 的 `weighted` 需配 `weight` | 已修复 |
+
+| 改动 | 说明 | 状态 |
+|------|------|-----------|
+| 引入 pgvector | HotArticle/NewsItem 各加 `embedding VectorField(512)` + `embedding_model`（换 bge-m3 重嵌）+ HNSW 索引；迁移 0012 首操作 `CREATE EXTENSION IF NOT EXISTS vector`（扩展未装 fail-fast 属正确行为） | 完成（2026-08-29 实测：PG18 `vector 0.8.6` 已装，0012 已应用） |
 | `services/embeddings.py` | 惰性单例 SentenceTransformer + 模块级锁串行；`model_available()` 未装降级；`embed_text/embed_batch/embed_missing`；`embed_content` 命令（`--limit/--batch-size/--reembed/--dry-run`） | 完成 |
 | `services/semantic.py` + 工具 + 端点 | `semantic_search(query, top_n, source)` 用 `CosineDistance` 余弦升序；自带 `_last_collected_at()` 防与 tools.py 循环导入；`semantic_search` 工具（read 风险）+ `/api/search/semantic/`；System 提示词第 8 条 | 完成 |
 | 增量嵌入钩子 | `fetch_all`/`run_news_funnel` 末尾 best-effort `embed_pending()`（封装 `embed_missing(cap=EMBED_BACKFILL_CAP)`，模型不可用/异常不抛出）——覆盖 run_refresh / fetch_hot / fetch_news 三个采集入口；`run_refresh` 聚合 fetch/news 子结果保持返回结构 | 完成 |
 | 前端 | `api/index.js` semanticSearch；`ToolResultView` semantic 分支（相似度徽标）；首页「选题相似推荐」卡 | 完成（Vite build 通过） |
 | 依赖 | `requirements.txt` +pgvector；`requirements-embeddings.txt`（sentence-transformers+torch 可选）；settings/.env.example 加 `EMBEDDING_*` 5 变量 | 完成 |
-| 测试 | `test_semantic_search.py`（mock 嵌入层）；test_ai_tools 注册/风险；test_analysis 嵌入降级；**测试库建库跑 0012 需扩展已装** | 待扩展装后全量跑 |
+| 测试 | `test_semantic_search.py`（mock 嵌入层）；test_ai_tools 注册/风险；test_analysis 嵌入降级；测试库建库跑 0012 依赖扩展已装 | 完成（2026-08-29 实测：225 测试全绿，38.6s） |
 
 ## 2026-08-28 AI 工作台左侧会话栏取消收起功能
 

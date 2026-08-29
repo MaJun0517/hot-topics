@@ -196,9 +196,19 @@ def trigger_refresh() -> dict:
     return ingest.run_refresh()
 
 
-def push_feishu() -> dict:
-    from myapp.services.feishu import push_report
-    return {'pushed': push_report()}
+def push_feishu(report_type: str = 'report', recipient: str | None = None,
+                recipient_type: str = 'user') -> dict:
+    """推送飞书交互卡片（速报/要闻，默认发 FEISHU_USER_ID，可指定接收人/群）。"""
+    from myapp.services.feishu import do_push
+    result = do_push(report_type, recipient, recipient_type, 'card')
+    return {
+        'pushed': result['ok'],
+        'report_type': result['report_type'],
+        'recipient': result['recipient'],
+        'recipient_type': result['recipient_type'],
+        'status': result['message'],
+        'message_id': result['message_id'],
+    }
 
 
 def web_lookup(url: str, max_chars: int = 6000) -> dict:

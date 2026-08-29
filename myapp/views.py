@@ -18,7 +18,7 @@ from rest_framework.response import Response
 from myapp.models import (
     Platform, HotArticle, NewsItem, Source,
     AiApproval, AiConversation, AiMessage, AiToolRun, AiUsage,
-    TrendAnalysis,
+    TrendAnalysis, PushRecord,
 )
 from myapp.services import ingest
 from myapp.services.ai_agent.repo import (
@@ -45,6 +45,7 @@ from myapp.serializers import (
     UserSerializer,
     AiConversationSerializer,
     AiMessageSerializer,
+    PushRecordSerializer,
 )
 
 
@@ -475,3 +476,81 @@ def semantic_search_view(request):
     result = semantic_search(q, top_n=top_n, source=source)
     result['available'] = model_available()
     return Response(result)
+
+
+# --------- 飞书推送 ----------
+
+
+@api_view(['POST'])
+def feishu_push(request):
+    """推送飞书：body {report_type: report|digest, format: card|markdown, recipient, recipient_type}。"""
+    from myapp.services.feishu import do_push
+    body = request.data or {}
+    report_type = str(body.get('report_type') or 'report')
+    fmt = str(body.get('format') or 'card')
+    recipient = body.get('recipient') or None
+    recipient_type = str(body.get('recipient_type') or 'user')
+    if report_type not in ('report', 'digest'):
+        return Response({'success': False, 'message': 'report_type 仅支持 report/digest'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if fmt not in ('card', 'markdown'):
+        return Response({'success': False, 'message': 'format 仅支持 card/markdown'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if recipient_type not in ('user', 'chat'):
+        return Response({'success': False, 'message': 'recipient_type 仅支持 user/chat'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    try:
+        result = do_push(report_type, recipient, recipient_type, fmt)
+        return Response({
+            'success': result['ok'],
+            'message': result['message'],
+            'record': {
+                'id': result['record_id'],
+                'status': 'success' if result['ok'] else 'failed',
+                'report_type': result['report_type'],
+                'channel': result['channel'],
+                'recipient': result['recipient'],
+                'recipient_type': result['recipient_type'],
+                'message_id': result['message_id'],
+            },
+        })
+    except Exception as e:
+        return Response({'success': False, 'message': str(e)},
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['GET'])
+def feishu_push_history(request):
+    """飞书推送历史（分页）。"""
+    qs = PushRecord.objects.all()
+    paginator = FlexiblePagination()
+    page = paginator.paginate_queryset(qs, request)
+    if page is not None:
+        serializer = PushRecordSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+    return Response(PushRecordSerializer(qs, many=True).data)
+
+
+@api_view(['GET'])
+def feishu_push_preview(request):
+    """预览推送内容：/api/feishu/preview/?type=report|digest&fmt=card|markdown。
+
+    （参数用 `fmt` 而非 `format`——DRF 会把 `format` 当作内容协商后缀，GET 会 404。）
+    """
+    from myapp.services.feishu import (
+        build_report, build_news_digest_report, build_report_card, build_news_digest_card,
+    )
+    rtype = request.query_params.get('type') or request.query_params.get('report_type') or 'report'
+    fmt = request.query_params.get('fmt') or 'card'
+    if rtype not in ('report', 'digest'):
+        return Response({'success': False, 'message': 'type 仅支持 report/digest'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    try:
+        if rtype == 'digest':
+            content = build_news_digest_card() if fmt == 'card' else build_news_digest_report()
+        else:
+            content = build_report_card() if fmt == 'card' else build_report()
+        return Response({'success': True, 'type': rtype, 'format': fmt, 'content': content})
+    except Exception as e:
+        return Response({'success': False, 'message': str(e)},
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR)

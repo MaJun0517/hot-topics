@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-热点资讯平台 — 多平台热点聚合 + 官方权威新闻 + AI 分析 + 对话式 AI 工作台 + 飞书推送。后端 Django 6 + DRF + PostgreSQL 18，前端 Vue 3 + Vite（App Shell）。P1 采集层 / P2 AI 工作台后端 / P3 前端重构 / P4 资讯平台化改造均已交付。
+热点资讯平台 — 多平台热点聚合 + 官方权威新闻 + AI 分析 + 对话式 AI 工作台 + 飞书推送/对话 bot。后端 Django 6 + DRF + PostgreSQL 18，前端 Vue 3 + Vite（App Shell）。P1 采集层 / P2 AI 工作台后端 / P3 前端重构 / P4 资讯平台化改造均已交付。
 
 ## 快速启动
 
@@ -20,7 +20,9 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 - **当前可用源**（seed_sources 默认）：
   - HOT：微博/B站 → `public_api`；百度 → `crawl4ai`→`anysearch`；抖音 → `playwright`(intercept 截热榜 XHR，实测 51 条，**采集时勿挂代理/梯子**，字段已适配 `word_list`；置顶项 `word_type=14` 无热度，标记 `is_pinned` 置顶展示)→`crawl4ai`(渲染兜底，wait_for=8000 等 XHR 进 DOM，markdown 结构已适配；firecrawl 已从热榜链移除——2026-08 欠费)（弱源知乎/头条/油管及无源平台已移除）
   - NEWS：**官方权威**（央视/凤凰/联合早报/财新，rsshub 路由实测可用；科技/AI企业/GitHub 板块已整体移除）
-- **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all` + 新闻漏斗），**无 subprocess 重入 Django**；**AI 分析与采集同链路**（`run_refresh()` 采集→新闻漏斗→自动 `run_analysis()`+`save_snapshot()`，LLM 失败降级不阻塞）+ 首页手动「重新分析」（`AI_ANALYSIS_FRESH_MINUTES` 新鲜度由后端维护、前端不再展示过期横幅，AI 面板页脚显示「数据采集于 X」），`services/analysis.py` + `TrendAnalysis` 快照 + `/api/ai-analysis/`、`/api/ai-analysis/run/`、`/api/refresh/` 透传 `analysis`，LLM 统一 DeepSeek 单链路（`ai_agent/llm.py`）；飞书推送保持手动 `push_report` / `push_news_digest`
+- **编排**：`myapp/services/ingest.py` 进程内调用（`run_refresh`/`fetch_all` + 新闻漏斗），**无 subprocess 重入 Django**；**AI 分析与采集同链路**（`run_refresh()` 采集→新闻漏斗→自动 `run_analysis()`+`save_snapshot()`，LLM 失败降级不阻塞）+ 首页手动「重新分析」（`AI_ANALYSIS_FRESH_MINUTES` 新鲜度由后端维护、前端不再展示过期横幅，AI 面板页脚显示「数据采集于 X」），`services/analysis.py` + `TrendAnalysis` 快照 + `/api/ai-analysis/`、`/api/ai-analysis/run/`、`/api/refresh/` 透传 `analysis`，LLM 统一 DeepSeek 单链路（`ai_agent/llm.py`）
+- **飞书推送**（`myapp/services/feishu.py`）：**直连飞书 OpenAPI**（`FEISHU_APP_ID`+`FEISHU_APP_SECRET` 换 tenant_access_token，bot 身份，不依赖 lark-cli）；默认发 **Card 2.0 交互卡片**，可回退 Markdown（转 post）。**模板**（单列）：①热点卡=热点 AI 分析（`_hot_insight_lines`）+ 全平台热度 Top10（注明 `[平台]`）；②新闻卡=新闻 AI 分析（`_news_insight_lines`）+ 每新闻来源前 3 条（近 72h 全部新闻，非 digest 过滤）。两卡 AI 分析取 `trend_insight` 的 `hot`/`news` 分别展示，不重复。接收人 user（`FEISHU_USER_ID`）/chat（`FEISHU_CHAT_ID`）+ 显式指定；统一入口 `do_push(...)` 构建→发送→落 `PushRecord`（失败也落库）；端点 `/api/feishu/push|history|preview/`（preview 用 `fmt`，`format` 会被 DRF 当内容协商后缀）；AI 工具 `push_feishu(report_type, recipient, recipient_type)`。**⚠️ open_id 语境坑**：`FEISHU_USER_ID` 必须是**本应用语境** open_id（用该应用 tenant token 调 `GET /contact/v3/users/<union_id>?user_id_type=union_id` 反查；`lark-cli auth status` 返回的是 lark-cli 登录态语境，bot 发送报 `open_id cross app`）
+- **飞书对话中继**（`manage.py feishu_chat` 长驻）：bot 收私聊消息 → AI 工作台 agent → 回发。收消息走 lark-cli 子进程 `event consume im.message.receive_v1 --as bot --profile FEISHU_CHAT_PROFILE`（**named profile 与本机另一项目隔离**，NDJSON stdout + stderr ready 标记，stdin 须保持打开）；`services/feishu_chat.py`：open_id→`feishu_<open_id>` User→一人一 AiConversation（多轮靠 checkpoint）；`run_agent_reply` 拼 `assistant_delta`，confirm_write 工具按 `FEISHU_CHAT_WRITE_POLICY`（默认 reject）自动处理并续跑；回发 `feishu.send_text`（不落 PushRecord）；每轮消息后 `close_db_connections()` 清线程池连接
 - **入库**：`save_items` 按 `(platform, source_url)` **upsert + 下榜删除** + `HeatSnapshot` 热度快照，保留文章 id 与 AI 分析字段
 - **AI 工作台**：`myapp/services/ai_agent/`（LangGraph 图 / 工具注册表 / SSE 流式 / 审批 / 用量）；DeepSeek fast/reason 两档；**类 Claude 写操作审批**（`interrupt()` → SSE `approval_required` → resolve 端点续跑）；**停止生成**（`POST /api/ai/conversations/<id>/cancel/` 置 `_cancel_flags`，SSE 循环每 chunk 检查中断）；`agent_node` 调 LLM 前 `_strip_dangling_tool_calls` 自愈（按调用粒度清洗停止/中断残留的悬空 tool_call，防 DeepSeek 400）；**工具健壮性**（`_safe_sort` sort 白名单兜底 / `_cap_page_size` 上限 100 / 网络错误捕获 / **源级时效**：`last_collected_at` 取 `Source.last_collected_at` 不随过滤子集变化 + System 第 7 条时效规则）；**安全加固**（`_validate_url` SSRF 校验：拒回环/内网/metadata + DNS 核对；风险表 **fail-closed** 默认 `confirm_write`；外部数据 `_untrusted` 标记 + 不可信前缀防注入；读工具 `asyncio.wait_for` 超时 `AI_TOOL_TIMEOUT_SECONDS`、写工具不设；取消经 `is_cancelled` 门控跳过未执行工具；同轮读工具 `asyncio.gather` 并行、写工具串行）；**费用** `cost.py` 按 DeepSeek 官方价（`AI_MODEL_COST_JSON` 存空闲价，工作日 9-12/14-18 高峰 ×2）；**上下文窗口** `/api/ai/conversations/<id>/context/`（1M 窗口占用）
 - **匿名可用**：AI 端点无登录门槛，未登录落 `guest` 用户作用域（`views._effective_user_id`）；登录可选（个人会话持久化）
@@ -35,14 +37,15 @@ start.bat   # 或手动：manage.py runserver 0.0.0.0:8000 + cd frontend && npm 
 ```bash
 .venv\Scripts\python.exe manage.py fetch_hot [--source slug]          # 抓取热榜（upsert）
 .venv\Scripts\python.exe manage.py fetch_news                          # 新闻采集漏斗（news 源 → NewsItem + 每日要闻）
-.venv\Scripts\python.exe manage.py news_digest [--push]               # 重跑要闻精筛（不重采），--push 推飞书
+.venv\Scripts\python.exe manage.py news_digest [--push]               # 重跑要闻精筛（不重采），--push 推飞书卡片
+.venv\Scripts\python.exe manage.py feishu_chat [--model fast]         # 飞书 bot 对话中继（长驻；profile=FEISHU_CHAT_PROFILE）
 .venv\Scripts\python.exe manage.py login_session <slug>               # Playwright 有头登录一次，存 sessions/<slug>.json
 .venv\Scripts\python.exe manage.py analyze_hot [--platform slug] [--dry-run]  # AI 分析（趋势解读/关键词/情感/上升话题 + 落快照）
 .venv\Scripts\python.exe manage.py embed_content [--limit N] [--reembed] [--dry-run]  # 语义向量回填/增量（需先装 pgvector 扩展）
 .venv\Scripts\python.exe manage.py cleanup_hot [--days 7] [--dry-run]   # 清理旧热点（超保留窗口未刷新删除，HeatSnapshot 级联）
 .venv\Scripts\python.exe manage.py seed_platforms                      # 初始化平台（幂等）
 .venv\Scripts\python.exe manage.py seed_sources                        # 初始化默认源（幂等）
-.venv\Scripts\python.exe manage.py test myapp.tests                    # 225 个测试全部通过
+.venv\Scripts\python.exe manage.py test myapp.tests                    # 255 个测试全部通过
 .venv\Scripts\python.exe -X utf8 manage.py shell                       # -X utf8 防 GBK 报错
 ```
 

@@ -26,7 +26,8 @@ class NewsDigestReportTest(TestCase):
         self.assertIn('未配置 FEISHU_USER_ID', push_news_digest())
 
     @override_settings(FEISHU_USER_ID='ou_123')
-    @patch('myapp.services.feishu._resolve_lark', return_value=(None, None))
-    def test_push_no_lark_returns_status(self, *_):
-        # lark-cli 不可达时给出明确状态，不抛异常
-        self.assertIn('未找到', push_news_digest())
+    @patch('myapp.services.feishu._post_message',
+           return_value=(False, '飞书推送失败: 网络错误', None))
+    def test_push_send_failure_returns_status(self, *_):
+        # 发送失败时给出明确状态，不抛异常
+        self.assertIn('飞书推送失败', push_news_digest())

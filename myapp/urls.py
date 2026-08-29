@@ -26,6 +26,9 @@ from myapp.views import (
     ai_report_download,
     ai_usage_summary,
     semantic_search_view,
+    feishu_push,
+    feishu_push_history,
+    feishu_push_preview,
 )
 
 router = DefaultRouter()
@@ -58,5 +61,8 @@ urlpatterns = [
     path('ai/reports/download/<str:filename>/', ai_report_download, name='ai-report-download'),
     path('ai/usage/summary/', ai_usage_summary, name='ai-usage-summary'),
     path('search/semantic/', semantic_search_view, name='search-semantic'),
+    path('feishu/push/', feishu_push, name='feishu-push'),
+    path('feishu/history/', feishu_push_history, name='feishu-push-history'),
+    path('feishu/preview/', feishu_push_preview, name='feishu-push-preview'),
     path('', include(router.urls)),
 ]

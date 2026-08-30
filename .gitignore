@@ -56,3 +56,6 @@ sessions/
 # 测试
 .coverage
 htmlcov/
+
+# WorkBuddy 项目数据
+.workbuddy/
